@@ -119,13 +119,18 @@ class PlateCheck:
             return
         if new in ("FINISH", "FAILED"):
             threading.Thread(target=self._grab_end, daemon=True).start()
-            if new == "FINISH" and self._pending_ok:      # the check passed and the print went fine
-                jp, self._pending_ok = self._pending_ok, None
+            if new == "FINISH" and (self._pending_ok or getattr(self, "_warned_jp", None)):
+                # the print went fine: that start photo was a clear plate, even if the check had warned
+                # (a false alarm the user resumed through), so it's kept as an example and teaches the check
+                jp = self._pending_ok or self._warned_jp
+                self._pending_ok = self._warned_jp = None
                 try:
                     self.add_clean(jp)
                 except Exception:  # noqa: BLE001
                     pass
             return
+        if new == "FAILED":
+            self._warned_jp = None
         if new in STARTS and old in IDLE:
             if self.settings.get("plate_check") is False:
                 return
@@ -148,29 +153,46 @@ class PlateCheck:
             pass
 
     def _evaluate(self, jp):
+        """Warn only on real evidence. "Same as when the last print ended" alone gave false alarms (a small or
+        flat part barely changes the picture), so it now counts only when the end photo itself didn't look like
+        a clear plate, i.e. something was visibly there; and a start photo that matches a clear plate never warns."""
         cur = _small(jp)
         reasons, scores = [], {}
-        # 1. same as when the last print ended?
+        refs = self._refs()
+        fe = self._feat(jp) if refs else None
+
+        def near_clean(small, feat):
+            if len(refs) < 2:
+                return None                              # not enough examples to say
+            d_px = min(_diff(small, r[1]) for r in refs)
+            fd = [1 - float(feat @ r[2]) for r in refs
+                  if feat is not None and r[2] is not None and r[2].shape == feat.shape]
+            return (d_px <= CLEAN_T or (fd and min(fd) <= FEAT_T)), d_px, (min(fd) if fd else None)
+
+        cur_clean = near_clean(cur, fe)
+        if cur_clean is not None:
+            scores["vs_clean_px"] = round(cur_clean[1], 1)
+            if cur_clean[2] is not None:
+                scores["vs_clean_ai"] = round(cur_clean[2], 3)
+        # 1. unchanged since the last print ended, and the end photo showed something on the plate
         try:
-            if os.path.exists(self._p("end.jpg")) and time.time() - os.path.getmtime(self._p("end.jpg")) < 14 * 86400:
-                with open(self._p("end.jpg"), "rb") as f:
-                    d_end = _diff(cur, _small(f.read()))
+            endp = self._p("end.jpg")
+            if os.path.exists(endp) and time.time() - os.path.getmtime(endp) < 14 * 86400:
+                with open(endp, "rb") as f:
+                    end_jp = f.read()
+                end_small = _small(end_jp)
+                d_end = _diff(cur, end_small)
                 scores["vs_last_end"] = round(d_end, 1)
-                if d_end < SAME_T:
+                end_clean = near_clean(end_small, self._feat(end_jp) if refs else None)
+                # with fewer than 2 clear-plate examples there's nothing to compare against: keep the old rule
+                part_was_visible = end_clean is None or not end_clean[0]
+                if d_end < SAME_T and part_was_visible and not (cur_clean and cur_clean[0]):
                     reasons.append("the bed looks the same as when the last print finished, so the part may still be on it")
         except Exception:  # noqa: BLE001
             pass
-        # 2. far from every clean plate?
-        refs = self._refs()
-        if len(refs) >= 2:
-            d_px = min(_diff(cur, r[1]) for r in refs)
-            scores["vs_clean_px"] = round(d_px, 1)
-            fe = self._feat(jp)
-            fd = [1 - float(fe @ r[2]) for r in refs if fe is not None and r[2] is not None and r[2].shape == fe.shape]
-            if fd:
-                scores["vs_clean_ai"] = round(min(fd), 3)
-            if d_px > CLEAN_T and (not fd or min(fd) > FEAT_T):
-                reasons.append("the bed doesn't look like your clear plates")
+        # 2. far from every clean plate (pixels and the detector's features both agree)
+        if cur_clean is not None and not cur_clean[0]:
+            reasons.append("the bed doesn't look like your clear plates")
         scores["clean_examples"] = len(refs)
         return reasons, scores, len(refs)
 
@@ -214,6 +236,7 @@ class PlateCheck:
             self._pending_ok = jp
             return
         self._pending_ok = None
+        self._warned_jp = jp
         msg = "Something may still be on the build plate: " + "; ".join(reasons) + "."
         if self.events:
             self.events.add("warn", "Plate check: " + msg)
