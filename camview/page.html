@@ -1975,7 +1975,7 @@ VIEWS.prefs = {
       <div class="card"><div class="row"><div class="h grow" style="margin:0">Quiet hours</div><span class="chip hide" id="sfQNow" style="color:var(--ac)">On now</span></div>
       ${sw("sfQuiet", "Use quiet hours", "A running print switches to Silent speed during these hours, and back after")}
       <div class="row w" style="gap:8px;margin:4px 0 6px"><span class="mu sm">From</span><input type="time" id="sfQs" style="width:170px"><span class="mu sm">to</span><input type="time" id="sfQe" style="width:170px"></div>
-      ${sw("sfQLight", "Also turn the chamber light off", "The camera can't see in the dark, so spaghetti detection can't work while it's off")}</div>
+</div>
       <div class="card"><div class="h">When a print ends</div>
       ${sw("sfCool", "Turn the heaters off", "Makes sure the nozzle and bed are off")}
       <div class="row" style="padding:6px 0"><div class="grow"><div style="font-weight:600">Turn the light off after</div><div class="mu sm">At least 3 minutes, so the finish photos are taken</div></div>
@@ -1984,7 +1984,7 @@ VIEWS.prefs = {
       ${sw("sfTl", "Name and progress bar on timelapses", "For new timelapse videos and Redo")}
       ${sw("sfPub", "Show print stats to everyone", "The small stats under the status card")}</div>`;
     const S = (id, k) => $(id).onchange = e => setting({[k]: e.target.type === "checkbox" ? e.target.checked : e.target.value}, "Saved");
-    S("#sfName", "printer_name"); S("#sfQuiet", "quiet_on"); S("#sfQs", "quiet_start"); S("#sfQe", "quiet_end"); S("#sfQLight", "quiet_light");
+    S("#sfName", "printer_name"); S("#sfQuiet", "quiet_on"); S("#sfQs", "quiet_start"); S("#sfQe", "quiet_end");
     S("#sfCool", "finish_cooldown"); S("#sfTl", "tl_overlay"); S("#sfPub", "public_stats");
     $("#sfLight").onchange = e => setting({finish_light_off_min: +e.target.value}, "Saved");
     if (readOnly) el.querySelectorAll("input,select").forEach(i => i.disabled = true);
@@ -1992,7 +1992,7 @@ VIEWS.prefs = {
   update(s) {
     const st = s.settings || {}, a = document.activeElement;
     const v = (id, val) => { const e = $(id); if (e && e !== a) { if (e.type === "checkbox") e.checked = !!val; else e.value = val ?? ""; } };
-    v("#sfName", st.printer_name); v("#sfQuiet", st.quiet_on); v("#sfQs", st.quiet_start); v("#sfQe", st.quiet_end); v("#sfQLight", st.quiet_light);
+    v("#sfName", st.printer_name); v("#sfQuiet", st.quiet_on); v("#sfQs", st.quiet_start); v("#sfQe", st.quiet_end);
     v("#sfCool", st.finish_cooldown); v("#sfLight", String(st.finish_light_off_min ?? 10));
     v("#sfTl", st.tl_overlay !== false); v("#sfPub", st.public_stats !== false);
     const au = s.automation || {};

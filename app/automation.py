@@ -1,6 +1,7 @@
 """Small automatic jobs:
-- Quiet hours: during the hours set in Settings, a running print is switched to Silent speed (and the
-  chamber light off, if that option is on). When quiet hours end, the speed and light go back.
+- Quiet hours: during the hours set in Settings, a running print is switched to Silent speed. The chamber
+  light is never turned off while printing (the camera and spaghetti detection need it). When quiet hours
+  end, the speed goes back.
   Changing the speed yourself during quiet hours is respected: it's only switched once per print.
 - After a print: heaters off right away (if the end G-code didn't already), and the chamber light off
   after the minutes set in Settings (never sooner than 3 minutes, so the finish photos are taken in light).
@@ -93,18 +94,14 @@ class Automation:
         printing = state == "RUNNING" and (st.get("layer") or 0) >= 1     # after heating/calibration, which resets speed
         if quiet and printing and self.quiet_job != job:
             self.quiet_job = job
-            self.restore = {"speed": st.get("speed_level") or 2, "light": bool(st.get("light"))}
+            self.restore = {"speed": st.get("speed_level") or 2}
             if (st.get("speed_level") or 2) != 1:
                 self.printer.set_speed(1)
-            if s.get("quiet_light") and st.get("light"):
-                self.printer.light(False)
-            self.events.add("cmd", "Quiet hours: switched to Silent" + (" and light off" if s.get("quiet_light") else ""))
+            self.events.add("cmd", "Quiet hours: switched to Silent")
         elif not quiet and self.restore and state in ("RUNNING", "PAUSE"):
             r, self.restore = self.restore, None
             if r["speed"] != 1 and st.get("speed_level") == 1:
                 self.printer.set_speed(r["speed"])
-            if r["light"] and st.get("light") is False:
-                self.printer.light(True)
-            self.events.add("cmd", "Quiet hours over: speed and light put back")
+            self.events.add("cmd", "Quiet hours over: speed put back")
         elif not quiet and state not in ACTIVE:
             self.quiet_job, self.restore = None, None
