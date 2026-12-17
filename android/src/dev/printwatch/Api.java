@@ -74,6 +74,21 @@ final class Api {
         return "https://" + h + ":" + p.getInt("rport", 8443);
     }
 
+    /** Pairing code made on the Pi (PV1:token|fingerprint|host|port), for pairing while away from home. */
+    static boolean importPairing(Context c, String code) {
+        code = code.trim().replaceAll("\\s+", "");
+        if (!code.startsWith("PV1:")) return false;
+        String[] a = code.substring(4).split("\\|");
+        if (a.length < 4 || a[0].isEmpty() || a[1].length() < 20) return false;
+        SharedPreferences.Editor e = prefs(c).edit();
+        e.putString("token", a[0]).putString("fp", a[1]);
+        if (!a[2].isEmpty() && !"None".equals(a[2])) e.putString("rhost", a[2]);
+        try { e.putInt("rport", Integer.parseInt(a[3])); } catch (NumberFormatException ignored) { }
+        e.apply();
+        reset();
+        return true;
+    }
+
     static void forgetPairing(Context c) {
         prefs(c).edit().remove("token").remove("fp").remove("rhost").remove("rport").apply();
         reset();

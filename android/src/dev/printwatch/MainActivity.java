@@ -1215,7 +1215,16 @@ public class MainActivity extends Activity {
                 })
                 .setPositiveButton("Save", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) {
-                        Api.setBase(MainActivity.this, in.getText().toString());
+                        String t = in.getText().toString().trim();
+                        if (t.startsWith("PV1:")) {
+                            if (Api.importPairing(MainActivity.this, t)) {
+                                toast("Paired for remote access");
+                                if (serverLine != null) serverLine.setText(Api.modeLabel(MainActivity.this));
+                                etag = null;
+                            } else toast("That pairing code isn't complete. Copy the whole PV1: line again.");
+                            return;
+                        }
+                        Api.setBase(MainActivity.this, t);
                         if (serverLine != null) serverLine.setText(Api.modeLabel(MainActivity.this));
                         etag = null;
                     }
@@ -1224,7 +1233,7 @@ public class MainActivity extends Activity {
     }
 
     private String remoteStatus() {
-        if (!Api.paired(this)) return "Remote access: not paired yet. It pairs automatically when the app runs on your home Wi-Fi.";
+        if (!Api.paired(this)) return "Remote access: not paired yet. It pairs automatically when the app runs on your home Wi-Fi. Away from home: paste a PV1: pairing code from the Pi in the box below and tap Save.";
         StringBuilder sb = new StringBuilder("Remote access: paired \u2713\nAway address: ");
         String rb = Api.remoteBase(this);
         sb.append(rb == null ? "unknown" : rb.replace("https://", ""));
