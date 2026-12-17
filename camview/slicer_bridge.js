@@ -128,6 +128,7 @@
     return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.deviceMemory || 8) <= 4;
   }
   var piMode = piWanted();
+  var lastPiBody = null;   // what was sent for the last Pi slice, so a failure can be saved and looked at
   var localLoadEngine = window.loadEngine;
   /* global engineDone, engineStatusCb */
   function piStatus(o) { try { if (engineStatusCb) engineStatusCb(o); } catch (e) { } }
@@ -142,6 +143,7 @@
           files: msg.files.map(function (f) { return { path: f.path, size: f.data.byteLength }; }) }));
         var len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, head.length, true);
         var body = new Blob([len, head].concat(msg.files.map(function (f) { return f.data; })));
+        lastPiBody = body;
         var fail = function (t) { piDone({ t: "done", ok: false, err: "Slice on Pi: " + t }); };
         var x = new XMLHttpRequest();
         x.open("POST", BASE + "/api/pislice/start");
@@ -219,6 +221,16 @@
   var origAlert2 = window.alert;
   window.alert = function (msg) {
     var r = origAlert2.apply(window, arguments);
+    if (piMode && lastPiBody && /Slice on Pi:/.test(String(msg)) && !/general code|frozen|connection lost/.test(String(msg))) {
+      show("The engine failed on this plate. Save the slice data (your models and settings) and send that file to Claude to find out why.", true,
+        [["Save slice data", function () {
+          var a = document.createElement("a");
+          a.href = URL.createObjectURL(lastPiBody);
+          a.download = "failed-slice-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".bin";
+          document.body.appendChild(a); origClick.call(a); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+        }, true]]);
+    }
     if (!piMode && /memory access out of bounds|out of memory|Aborted/i.test(String(msg))) {
       show("This device ran out of memory slicing this plate. Slice on the Pi instead? It uses the same Orca engine.", true,
         [["Slice on Pi", function () { var cb = document.getElementById("pvOnPi"); if (cb) { cb.checked = true; cb.onchange(); }
