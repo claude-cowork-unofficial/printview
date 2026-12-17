@@ -191,6 +191,7 @@ def build_app():
     app.router.add_post("/api/schedule/{jid}/cancel", api_schedule_cancel)
     app.router.add_get("/api/job", api_job)
     app.router.add_get("/api/job/plate.png", api_job_plate)
+    app.router.add_get("/api/job/objects", api_job_objects)
     app.router.add_get("/api/timelapses", api_timelapses)
     app.router.add_get("/api/timelapses/thumb", api_timelapse_thumb)
     app.router.add_get("/api/timelapses/download", api_timelapse_download)
@@ -1542,6 +1543,26 @@ async def api_job_plate(request):
     if not png:
         raise web.HTTPNotFound()
     return web.Response(body=png, content_type="image/png", headers={"Cache-Control": "max-age=600"})
+
+
+_objmap_cache = {}
+
+
+async def api_job_objects(request):
+    """Top-down map of where each object of the running job is on the plate, for picking what to skip."""
+    try:
+        j = await _current_job(request.app)
+        if not j or not j["plate"]:
+            raise web.HTTPNotFound()
+        key = (j["local"], os.path.getmtime(j["local"]), j["plate"]["index"])
+        if key not in _objmap_cache:
+            _objmap_cache.clear()
+            _objmap_cache[key] = await _run(sd.object_map, j["local"], j["plate"]["index"])
+        return web.json_response(_objmap_cache[key], headers={"Cache-Control": "max-age=600"})
+    except web.HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001
+        return _sd_error(e)
 
 
 async def api_timelapses(request):

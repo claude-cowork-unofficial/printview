@@ -442,6 +442,82 @@ def parse_3mf(local_path):
     return plates
 
 
+_OBJ_START = re.compile(r"; start printing object, unique label id: (\d+)")
+_OBJ_STOP = re.compile(r"; stop printing object, unique label id: (\d+)")
+_AXIS = re.compile(r"([XYE])(-?\d*\.?\d+)")
+
+
+def object_map(local_path, index, cell=1.0, bed=256):
+    """Where each object sits on the plate, seen from above: every extruding move in the plate's G-code
+    between "start/stop printing object, unique label id: N" (Bambu Studio and Orca write these, and N is
+    the id the printer's skip command uses) is marked on a 1 mm grid. Returns
+    {"bed": mm, "cell": mm, "objects": {id: [[row, col0, col1], ...]}} with rows counted from the front."""
+    n = int(bed / cell)
+    cells = {}
+    with zipfile.ZipFile(local_path) as z:
+        names = z.namelist()
+        g = f"Metadata/plate_{index}.gcode"
+        if g not in names:
+            g = next((x for x in names if re.match(r"Metadata/plate_\d+\.gcode$", x)), None)
+        if not g:
+            return {"bed": bed, "cell": cell, "objects": {}}
+        cur = None
+        x = y = 0.0
+        rel_e = False
+        with z.open(g) as f:
+            for raw in f:
+                if raw[:1] == b";":
+                    if raw.startswith(b"; start printing object"):
+                        m = _OBJ_START.match(raw.decode("ascii", "ignore"))
+                        cur = cells.setdefault(int(m.group(1)), set()) if m else None
+                    elif raw.startswith(b"; stop printing object, unique"):
+                        cur = None
+                    continue
+                c = raw[:3]
+                if c == b"M83":
+                    rel_e = True
+                    continue
+                if c == b"M82":
+                    rel_e = False
+                    continue
+                if raw[:1] != b"G" or c[1:2] not in b"0123":
+                    continue
+                line = raw.split(b";", 1)[0].decode("ascii", "ignore")
+                nx, ny, e = x, y, None
+                for a, v in _AXIS.findall(line):
+                    if a == "X":
+                        nx = float(v)
+                    elif a == "Y":
+                        ny = float(v)
+                    else:
+                        e = float(v)
+                if cur is not None and e is not None and e > 0 and (nx != x or ny != y):
+                    steps = max(1, int(max(abs(nx - x), abs(ny - y)) / cell))
+                    for i in range(steps + 1):
+                        t = i / steps
+                        cx, cy = int((x + (nx - x) * t) / cell), int((y + (ny - y) * t) / cell)
+                        if 0 <= cx < n and 0 <= cy < n:
+                            cur.add((cy, cx))
+                x, y = nx, ny
+    out = {}
+    for oid, cs in cells.items():
+        rows = {}
+        for cy, cx in cs:
+            rows.setdefault(cy, []).append(cx)
+        runs = []
+        for cy in sorted(rows):
+            xs = sorted(rows[cy])
+            a = b = xs[0]
+            for v in xs[1:]:
+                if v <= b + 2:     # close small gaps between lines so shapes read as solid
+                    b = v
+                else:
+                    runs.append([cy, a, b]); a = b = v
+            runs.append([cy, a, b])
+        out[str(oid)] = runs
+    return {"bed": bed, "cell": cell, "objects": out}
+
+
 def plate_png(local_path, index):
     """Picture of one plate. index 0 = the first plate that has a picture (a file sliced from only
     plate 3, say, has no plate_1 picture)."""

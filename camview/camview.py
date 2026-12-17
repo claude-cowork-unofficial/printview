@@ -62,7 +62,7 @@ def tag_for(role):
 # API calls allowed through (everything the phone app uses, minus phone pairing)
 BLOCKED = ("/api/pair", "/api/remote", "/api/login", "/api/camview", "/api/bed/", "/api/timelapse/import")
 # What anyone with the link (no code, or frozen) may read. Nothing that changes anything.
-READ_ONLY = ("/api/status", "/api/job", "/api/job/plate.png")
+READ_ONLY = ("/api/status", "/api/job", "/api/job/plate.png", "/api/job/objects")
 # Anyone with the link may look at (GET) everything else too, except these. Nothing that changes anything
 # is a GET, so view-only can never change the printer; uploads are POSTs and stay blocked.
 PUBLIC_DENY = ("/api/audio.pcm",)          # live sound stays master-only; the Owner page (/admin/) is master-only below
@@ -750,7 +750,7 @@ class H(BaseHTTPRequestHandler):
     def read_only(self, sub):
         """Status is cached for a second so lots of viewers cost the printer app one request a second.
         Everyone but the master code gets it with the serial numbers taken out."""
-        if sub == "/api/job/plate.png":
+        if sub in ("/api/job/plate.png", "/api/job/objects"):
             return self.proxy("GET", sub)
         if sub == "/api/job":
             try:
