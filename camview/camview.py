@@ -14,6 +14,7 @@ import hashlib, hmac, json, os, re, secrets, threading, time, urllib.error, urll
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 APP = os.environ.get("APP", "http://127.0.0.1:8080")
+PISLICE = os.environ.get("PISLICE", "http://127.0.0.1:8099")
 PORT = int(os.environ.get("PORT", "8090"))
 MASTER = os.environ.get("MASTER_CODE", "").strip()
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -637,6 +638,14 @@ class H(BaseHTTPRequestHandler):
         # Read-only view: no code (or frozen) can still see status, AMS and the current job, never change them.
         s = session(self.cookie(), self.ip())
         view_only = not s or (s["role"] != "master" and _state["frozen"])
+        if sub.startswith("/api/pislice/"):              # Slice on Pi: needs a code, like Send to printer
+            if not s:
+                return self.json(401, {"ok": False, "error": "locked"})
+            if view_only:
+                return self.json(423, {"ok": False, "error": "Controls are frozen by the owner"})
+            if method == "POST" and self.headers.get("X-PW") != "1":
+                return self.json(403, {"ok": False, "error": "bad request"})
+            return self.pislice_proxy(method, sub[len("/api/pislice"):], query)
         if method == "GET" and sub == "/api/streams" and not (s and s["role"] == "master" and not view_only):
             return self.public_streams(query)      # everyone may watch the data flow, minus addresses and serials
         if view_only and method == "GET" and sub in READ_ONLY:
@@ -899,6 +908,47 @@ class H(BaseHTTPRequestHandler):
             return self.send(r.status, r.read().decode(errors="replace"), "application/json")
         except Exception:
             return self.json(502, {"ok": False, "error": "Upload didn't reach PrintView"})
+        finally:
+            c.close()
+
+    def pislice_proxy(self, method, sub, query):
+        """Pass Slice on Pi requests to the slicing service on this Pi (streams the plate, up to 400 MB)."""
+        import http.client
+        if sub not in ("/start", "/status", "/result") or (sub == "/start") != (method == "POST"):
+            return self.send(404, "not found")
+        host, port = PISLICE.split("//", 1)[1].split(":")
+        c = http.client.HTTPConnection(host, int(port), timeout=120)
+        try:
+            if method == "POST":
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    n = 0
+                if n <= 4 or n > 400 * 1024 * 1024:
+                    return self.json(413, {"ok": False, "error": "Plate too big to send to the Pi (400 MB max)"})
+                c.putrequest("POST", "/start")
+                c.putheader("Content-Type", "application/octet-stream")
+                c.putheader("Content-Length", str(n))
+                c.endheaders()
+                left = n
+                while left:
+                    chunk = self.rfile.read(min(65536, left))
+                    if not chunk:
+                        break
+                    c.send(chunk)
+                    left -= len(chunk)
+            else:
+                c.request("GET", sub + ("?" + query if query else ""))
+            r = c.getresponse()
+            body = r.read()
+            self.send_response(r.status)
+            self.send_header("Content-Type", r.getheader("Content-Type") or "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+        except Exception:
+            return self.json(502, {"ok": False, "error": "The Pi's slicer isn't running. Run the Slice on Pi install on the Pi."})
         finally:
             c.close()
 

@@ -106,11 +106,132 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addButton); else addButton();
 
+  // Orca's "detect narrow internal solid infill" crashes this build of the engine on curved models (spheres,
+  // rounded parts) at "Generating infill toolpath" with "memory access out of bounds", on phones, PCs and the Pi
+  // alike. Slice with it off; narrow spots then get the normal solid infill pattern instead of concentric.
+  if (typeof window.flatConfig === "function") {
+    var origFlat = window.flatConfig;
+    window.flatConfig = function () {
+      var o = origFlat.apply(this, arguments);
+      if (o && "detect_narrow_internal_solid_infill" in o) o.detect_narrow_internal_solid_infill = "0";
+      return o;
+    };
+  }
+
+  // ---------------------------------------------------------------- Slice on the Pi
+  // Phones run out of memory slicing big models ("memory access out of bounds"). In Pi mode the slicer page
+  // works exactly the same, but the Orca engine runs on the Pi: the plate is sent there, the Pi slices it with
+  // the same engine, and the finished G-code comes back for the preview, export and Send to printer.
+  var PI_KEY = "pv_slice_on_pi";
+  function piWanted() {
+    try { var v = localStorage.getItem(PI_KEY); if (v === "1" || v === "0") return v === "1"; } catch (e) { }
+    return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.deviceMemory || 8) <= 4;
+  }
+  var piMode = piWanted();
+  var localLoadEngine = window.loadEngine;
+  /* global engineDone, engineStatusCb */
+  function piStatus(o) { try { if (engineStatusCb) engineStatusCb(o); } catch (e) { } }
+  function piDone(m) { try { if (engineDone) { var f = engineDone; engineDone = null; f(m); } } catch (e) { } }
+  function piWorker() {
+    return {
+      terminate: function () { this.dead = true; },
+      postMessage: function (msg) {
+        if (!msg || msg.cmd !== "slice") return;
+        var self = this, enc = new TextEncoder();
+        var head = enc.encode(JSON.stringify({ config: msg.config, names: msg.names, places: msg.places, thumbDir: msg.thumbDir || "",
+          files: msg.files.map(function (f) { return { path: f.path, size: f.data.byteLength }; }) }));
+        var len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, head.length, true);
+        var body = new Blob([len, head].concat(msg.files.map(function (f) { return f.data; })));
+        var fail = function (t) { piDone({ t: "done", ok: false, err: "Slice on Pi: " + t }); };
+        var x = new XMLHttpRequest();
+        x.open("POST", BASE + "/api/pislice/start");
+        x.withCredentials = true;
+        x.setRequestHeader("Content-Type", "application/octet-stream");
+        x.setRequestHeader("X-PW", "1");
+        x.upload.onprogress = function (e) {
+          if (e.lengthComputable) piStatus({ percent: Math.round(e.loaded / e.total * 8), text: "sending the plate to the Pi " + Math.round(e.loaded / e.total * 100) + "%" });
+        };
+        x.onerror = function () { fail("connection lost while sending the plate"); };
+        x.onload = function () {
+          var j = {}; try { j = JSON.parse(x.responseText); } catch (e) { }
+          if (x.status === 401) return fail("needs the general code. Open PrintView, tap Enter code, then come back and slice again.");
+          if (x.status === 423) return fail("controls are frozen by the owner.");
+          if (x.status !== 200 || !j.ok) return fail(j.error || ("HTTP " + x.status));
+          poll(j.id, 0);
+        };
+        x.send(body);
+        function poll(id, misses) {
+          if (self.dead) return;
+          fetch(BASE + "/api/pislice/status?id=" + id, { credentials: "same-origin", cache: "no-store" })
+            .then(function (r) { return r.json(); })
+            .then(function (s) {
+              if (!s.ok) return fail(s.error || "lost the slice");
+              if (s.state === "queued") piStatus({ percent: 8, text: s.ahead ? "waiting for the Pi (" + s.ahead + " ahead)" : (s.text || "waiting for the Pi") });
+              else if (s.state === "running") piStatus({ percent: Math.max(8, s.percent || 0), text: (s.text || "slicing") + " (on the Pi)" });
+              if (s.state === "error") return fail(s.err || "the engine stopped");
+              if (s.state === "done") return fetchResult(id);
+              setTimeout(function () { poll(id, 0); }, 1000);
+            })
+            .catch(function () {
+              if (misses > 20) return fail("lost the connection to the Pi");
+              setTimeout(function () { poll(id, misses + 1); }, 2000);
+            });
+        }
+        function part(id, p) {
+          return fetch(BASE + "/api/pislice/result?id=" + id + "&part=" + p, { credentials: "same-origin", cache: "no-store" })
+            .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.arrayBuffer(); })
+            .then(function (b) { return new Uint8Array(b); });
+        }
+        function fetchResult(id) {
+          piStatus({ percent: 98, text: "downloading the result from the Pi" });
+          Promise.all([part(id, "gcode"), part(id, "m3f")])
+            .then(function (a) { piDone({ t: "done", ok: true, gcode: a[0], m3f: a[1] }); })
+            .catch(function (e) { fail("couldn't download the result (" + e.message + ")"); });
+        }
+      }
+    };
+  }
+  if (typeof localLoadEngine === "function") {
+    window.loadEngine = function () {
+      if (piMode) return Promise.resolve(piWorker());
+      return localLoadEngine.apply(this, arguments);
+    };
+  }
+  function addPiSwitch() {
+    var sl = document.getElementById("slice");
+    if (!sl || document.getElementById("pvOnPi")) return;
+    var lab = document.createElement("label");
+    lab.title = "Slice with the same Orca engine on the Pi instead of this device. Use it on phones and for big models.";
+    lab.style.cssText = "display:flex;align-items:center;gap:5px;margin-right:8px;font:600 13px system-ui,sans-serif;white-space:nowrap;cursor:pointer;align-self:center";
+    var cb = document.createElement("input");
+    cb.type = "checkbox"; cb.id = "pvOnPi"; cb.checked = piMode;
+    cb.onchange = function () {
+      piMode = cb.checked;
+      try { localStorage.setItem(PI_KEY, piMode ? "1" : "0"); } catch (e) { }
+      if (!piMode) { try { localLoadEngine().catch(function () { }); } catch (e) { } }
+    };
+    lab.appendChild(cb);
+    lab.appendChild(document.createTextNode("Slice on Pi"));
+    sl.parentNode.parentNode.insertBefore(lab, sl.parentNode);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addPiSwitch); else addPiSwitch();
+  // When this device runs out of memory, offer the Pi.
+  var origAlert2 = window.alert;
+  window.alert = function (msg) {
+    var r = origAlert2.apply(window, arguments);
+    if (!piMode && /memory access out of bounds|out of memory|Aborted/i.test(String(msg))) {
+      show("This device ran out of memory slicing this plate. Slice on the Pi instead? It uses the same Orca engine.", true,
+        [["Slice on Pi", function () { var cb = document.getElementById("pvOnPi"); if (cb) { cb.checked = true; cb.onchange(); }
+          box && box.remove(); box = null; var b = document.getElementById("slice"); if (b && !b.disabled) b.click(); }, true]]);
+    }
+    return r;
+  };
+
   // If the engine tried to start before the whole page had arrived, start it again now that it has.
   window.addEventListener("load", function () {
     try {
       /* global enginePromise, engineW, loadEngine */
-      if (typeof loadEngine === "function" && !engineW) { enginePromise = null; loadEngine().catch(function () { }); }
+      if (typeof loadEngine === "function" && !engineW && !piMode) { enginePromise = null; loadEngine().catch(function () { }); }
     } catch (e) { }
   });
 })();
