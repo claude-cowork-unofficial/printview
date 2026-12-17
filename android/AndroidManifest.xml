@@ -9,7 +9,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
-        android:label="PrintWatch"
+        android:label="PrintView"
         android:icon="@drawable/ic_launcher"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="true"
@@ -36,7 +36,7 @@
         <activity android:name=".TimelapseActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
         <provider android:name=".VideoProvider"
-            android:authorities="dev.printwatch.videos"
+            android:authorities="dev.printview.videos"
             android:exported="false"
             android:grantUriPermissions="true" />
         <activity android:name=".StatsActivity" android:exported="false"

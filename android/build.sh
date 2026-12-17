@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# App id is dev.printview (since 2.31): the old dev.printwatch builds were signed with a key that no longer exists.
 # Builds PrintWatch.apk with the plain Android build tools (no Gradle, no Google downloads).
 # Debian/Ubuntu: sudo apt install aapt apksigner zipalign dalvik-exchange android-sdk-platform-23 default-jdk
 set -euo pipefail
@@ -17,7 +18,7 @@ aapt package -f -m -J "$OUT/gen" -M AndroidManifest.xml -S res -I "$JAR"
 javac -nowarn -Xlint:-options -source 8 -target 8 -encoding UTF-8 -bootclasspath "$JAR" \
       -d "$OUT/obj" $(find src "$OUT/gen" -name '*.java')
 dalvik-exchange --dex --output="$OUT/classes.dex" "$OUT/obj"
-aapt package -f -M AndroidManifest.xml -S res -A "$OUT/assets" -I "$JAR" -F "$OUT/unsigned.apk"
+aapt package -f -M AndroidManifest.xml -S res -A "$OUT/assets" -I "$JAR" --rename-manifest-package dev.printview -F "$OUT/unsigned.apk"
 (cd "$OUT" && aapt add unsigned.apk classes.dex)
 zipalign -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 

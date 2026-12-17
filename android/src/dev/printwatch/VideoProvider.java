@@ -13,7 +13,7 @@ import java.io.FileNotFoundException;
 
 /** Hands downloaded timelapses to a video player / share sheet without exposing file paths. */
 public class VideoProvider extends ContentProvider {
-    static final String AUTH = "dev.printwatch.videos";
+    static final String AUTH = "dev.printview.videos";
 
     static File dir(android.content.Context c) {
         File d = new File(c.getFilesDir(), "timelapses");
