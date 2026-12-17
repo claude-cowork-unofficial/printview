@@ -50,7 +50,7 @@ function finish(job, ok, extra) {
 function freeMB() {
   try { return +fs.readFileSync("/proc/meminfo", "utf8").match(/MemAvailable:\s+(\d+)/)[1] / 1024; } catch (e) { return 1e9; }
 }
-const NEED_MB = +(process.env.PISLICE_NEED_MB || 3000);   // the engine itself uses 1-2.5 GB
+const NEED_MB = +(process.env.PISLICE_NEED_MB || 4500);   // room for the 4 GB cap plus a margin for PrintView
 
 function next() {
   if (running || !queue.length) return;
@@ -80,7 +80,7 @@ function next() {
   });
   child.on("exit", (code, sig) => {
     if (job.state === "running") finish(job, false, { err: sig === "SIGKILL" || code === 137
-      ? "This plate needs more than the 2.5 GB set aside for slicing on the Pi, so it was stopped (PrintView wasn't touched). Try fewer or simpler models."
+      ? "This plate needs more than the 4 GB set aside for slicing on the Pi, so it was stopped (PrintView wasn't touched). Try fewer or simpler models."
       : "Engine stopped (code " + (code ?? sig) + ")" });
   });
 }
