@@ -705,6 +705,12 @@ class H(BaseHTTPRequestHandler):
         if not page:
             return self.send(404, "The slicer isn't installed on this Pi (second-slice.html missing).")
         raw, gz, etag = page
+        # Set before the 304 below too: a browser copies a 304's headers onto its saved copy, so a 304 with
+        # the site's strict policy would block the slicer's WebAssembly engine on every later visit.
+        # The slicer runs its engine as WebAssembly in background workers made from the page itself.
+        self.csp = ("default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:; "
+                    "worker-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; "
+                    "connect-src 'self' blob: data:; font-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'self'")
         if self.headers.get("If-None-Match") == etag:
             self.send_response(304)
             self.send_header("ETag", etag)
@@ -721,10 +727,6 @@ class H(BaseHTTPRequestHandler):
         self.send_header("ETag", etag)
         self.send_header("Cache-Control", "private, no-cache")     # checks for a new version, re-downloads only if changed
         self.send_header("X-Frame-Options", "SAMEORIGIN")
-        # The slicer runs its engine as WebAssembly in background workers made from the page itself.
-        self.csp = ("default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data:; "
-                    "worker-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; "
-                    "connect-src 'self' blob: data:; font-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'self'")
         self.end_headers()
         self.wfile.write(body)
 
