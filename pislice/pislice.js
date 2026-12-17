@@ -180,6 +180,18 @@ function runJob(dir) {
       off += size;
       return { path: f.path, data };
     });
+    // Same engine-crash workaround as the slicer page, applied here too in case a phone has an old page cached.
+    const cf = files.find((f) => f.path === h.config);
+    if (cf) {
+      try {
+        const c = JSON.parse(Buffer.from(cf.data).toString("utf8"));
+        if (c.detect_narrow_internal_solid_infill !== undefined && c.detect_narrow_internal_solid_infill !== "0") {
+          c.detect_narrow_internal_solid_infill = "0";
+          cf.data = new Uint8Array(Buffer.from(JSON.stringify(c)));
+        }
+      } catch (e) { }
+    }
+    let lastStep = "";
 
     // The page's worker code expects to live in a Web Worker: give it self / postMessage / onmessage.
     globalThis.self = globalThis;
@@ -188,9 +200,9 @@ function runJob(dir) {
         wasm = null;
         self.onmessage({ data: { cmd: "slice", files, config: h.config, names: String(h.names || ""), places: String(h.places || ""), thumbDir: String(h.thumbDir || "") } });
       } else if (m.t === "status") {
-        try { const o = JSON.parse(m.j); say({ t: "status", percent: o.percent, text: o.text }); } catch (e) { }
+        try { const o = JSON.parse(m.j); lastStep = String(o.text || ""); say({ t: "status", percent: o.percent, text: o.text }); } catch (e) { }
       } else if (m.t === "done") {
-        if (!m.ok) return fail(m.err || "The engine reported an error");
+        if (!m.ok) return fail((m.err || "The engine reported an error") + (lastStep ? " (while: " + lastStep + ")" : ""));
         fs.writeFileSync(path.join(dir, "out.gcode"), m.gcode);
         fs.writeFileSync(path.join(dir, "out.gcode.3mf"), m.m3f);
         say({ t: "done", ok: true });
