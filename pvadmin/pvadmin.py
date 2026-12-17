@@ -85,7 +85,7 @@ rm -rf "$T"
 echo "== Rebuilding and restarting PrintView (a minute or two)"
 cd "$APP_DIR" && docker compose up -d --build 2>&1 | grep -v "^ *=>" || true
 echo "== Starting the Pi slicer"
-(cd "$HOME/pislice" && docker compose up -d 2>&1) || true
+(cd "$HOME/pislice" && docker compose up -d 2>&1 && docker compose restart 2>&1) || true
 echo "== Restarting the web link"
 cd "$CAM_DIR" && docker compose restart 2>&1 || true
 echo "== ALL DONE"

@@ -69,16 +69,32 @@ function next() {
   }
   const job = queue.shift();
   running = job;
-  job.state = "running"; job.text = "Starting the Orca engine on the Pi"; job.started = Date.now();
-  const child = fork(__filename, ["--job", job.dir], { execArgv: ["--max-old-space-size=768"], stdio: ["ignore", "inherit", "inherit", "ipc"] });
+  job.state = "running"; job.text = job.classic ? "Retrying with Classic walls" : "Starting the Orca engine on the Pi"; job.started = job.started || Date.now();
+  const child = fork(__filename, ["--job", job.dir], { execArgv: ["--max-old-space-size=768"], stdio: ["ignore", "inherit", "inherit", "ipc"],
+    env: Object.assign({}, process.env, { PISLICE_CLASSIC: job.classic ? "1" : "0" }) });
   job.child = child;
   try { os.setPriority(child.pid, 19); } catch (e) { }
   job.timer = setTimeout(() => finish(job, false, { err: "Slicing on the Pi took over 45 minutes and was stopped" }), LIMIT_MS);
   child.on("message", (m) => {
     if (m.t === "status") { job.percent = m.percent; job.text = m.text; }
-    else if (m.t === "done") finish(job, !!m.ok, m.ok ? { percent: 100, text: "Done" } : { err: m.err || "The engine reported an error" });
+    else if (m.t === "done") {
+      if (!m.ok && m.arachne && !job.classic) {   // Arachne walls crash this engine build on some models: retry with Classic
+        job.classic = true;
+        job.note = "Arachne walls crash the engine on this model, so the Pi sliced it with Classic walls instead.";
+        job.restart = true;
+        try { job.child.kill("SIGKILL"); } catch (e) { }
+        return;
+      }
+      finish(job, !!m.ok, m.ok ? { percent: 100, text: "Done" } : { err: m.err || "The engine reported an error" });
+    }
   });
   child.on("exit", (code, sig) => {
+    if (job.restart) {   // start the same job again (Classic walls)
+      job.restart = false; job.child = null; clearTimeout(job.timer);
+      running = null; job.state = "queued"; job.text = "Retrying with Classic walls";
+      queue.unshift(job);
+      return setImmediate(next);
+    }
     if (job.state === "running") finish(job, false, { err: sig === "SIGKILL" || code === 137
       ? "This plate needs more than the 4 GB set aside for slicing on the Pi, so it was stopped (PrintView wasn't touched). Try fewer or simpler models."
       : "Engine stopped (code " + (code ?? sig) + ")" });
@@ -130,7 +146,7 @@ http.createServer(async (req, res) => {
     if (req.method === "GET" && u.pathname === "/status") {
       if (!job) return send(res, 404, { ok: false, error: "That slice isn't on the Pi any more. Slice again." });
       return send(res, 200, { ok: true, state: job.state, percent: job.percent || 0, text: job.text || "",
-        ahead: job.state === "queued" ? queue.indexOf(job) + (running ? 1 : 0) : 0, err: job.err || "" });
+        ahead: job.state === "queued" ? queue.indexOf(job) + (running ? 1 : 0) : 0, err: job.err || "", note: job.note || "" });
     }
     if (req.method === "GET" && u.pathname === "/result") {
       if (!job || job.state !== "done") return send(res, 404, { ok: false, error: "No result" });
@@ -182,13 +198,17 @@ function runJob(dir) {
     });
     // Same engine-crash workaround as the slicer page, applied here too in case a phone has an old page cached.
     const cf = files.find((f) => f.path === h.config);
+    let usesArachne = false;
     if (cf) {
       try {
         const c = JSON.parse(Buffer.from(cf.data).toString("utf8"));
+        let changed = false;
         if (c.detect_narrow_internal_solid_infill !== undefined && c.detect_narrow_internal_solid_infill !== "0") {
-          c.detect_narrow_internal_solid_infill = "0";
-          cf.data = new Uint8Array(Buffer.from(JSON.stringify(c)));
+          c.detect_narrow_internal_solid_infill = "0"; changed = true;
         }
+        usesArachne = c.wall_generator === "arachne";
+        if (usesArachne && process.env.PISLICE_CLASSIC === "1") { c.wall_generator = "classic"; changed = true; }
+        if (changed) cf.data = new Uint8Array(Buffer.from(JSON.stringify(c)));
       } catch (e) { }
     }
     let lastStep = "";
@@ -202,7 +222,11 @@ function runJob(dir) {
       } else if (m.t === "status") {
         try { const o = JSON.parse(m.j); lastStep = String(o.text || ""); say({ t: "status", percent: o.percent, text: o.text }); } catch (e) { }
       } else if (m.t === "done") {
-        if (!m.ok) return fail((m.err || "The engine reported an error") + (lastStep ? " (while: " + lastStep + ")" : ""));
+        if (!m.ok) {
+          say({ t: "done", ok: false, arachne: usesArachne && process.env.PISLICE_CLASSIC !== "1",
+                err: (m.err || "The engine reported an error") + (lastStep ? " (while: " + lastStep + ")" : "") });
+          return setTimeout(() => process.exit(1), 200);
+        }
         fs.writeFileSync(path.join(dir, "out.gcode"), m.gcode);
         fs.writeFileSync(path.join(dir, "out.gcode.3mf"), m.m3f);
         say({ t: "done", ok: true });

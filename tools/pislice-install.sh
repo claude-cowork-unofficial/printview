@@ -13,7 +13,7 @@ cp "$S"/camview/camview.py "$S"/camview/slicer_bridge.js "$S"/camview/slicer_ear
 mkdir -p "$PS_DIR" && cp "$S"/pislice/pislice.js "$S"/pislice/compose.yml "$PS_DIR/"
 rm -rf "$T"
 echo "== Starting the Pi slicer (low priority, memory capped)"
-cd "$PS_DIR" && docker compose up -d
+cd "$PS_DIR" && docker compose up -d && docker compose restart
 echo "== Restarting the website only"
 cd "$CAM_DIR" && docker compose restart
 sleep 3

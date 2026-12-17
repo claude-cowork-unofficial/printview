@@ -128,7 +128,8 @@
     return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.deviceMemory || 8) <= 4;
   }
   var piMode = piWanted();
-  var lastPiBody = null;   // what was sent for the last Pi slice, so a failure can be saved and looked at
+  var lastPiBody = null;
+  var piNote = "";   // what was sent for the last Pi slice, so a failure can be saved and looked at
   var localLoadEngine = window.loadEngine;
   /* global engineDone, engineStatusCb */
   function piStatus(o) { try { if (engineStatusCb) engineStatusCb(o); } catch (e) { } }
@@ -171,7 +172,7 @@
               if (s.state === "queued") piStatus({ percent: 8, text: s.ahead ? "waiting for the Pi (" + s.ahead + " ahead)" : (s.text || "waiting for the Pi") });
               else if (s.state === "running") piStatus({ percent: Math.max(8, s.percent || 0), text: (s.text || "slicing") + " (on the Pi)" });
               if (s.state === "error") return fail(s.err || "the engine stopped");
-              if (s.state === "done") return fetchResult(id);
+              if (s.state === "done") { if (s.note) piNote = s.note; return fetchResult(id); }
               setTimeout(function () { poll(id, 0); }, 1000);
             })
             .catch(function () {
@@ -187,7 +188,10 @@
         function fetchResult(id) {
           piStatus({ percent: 98, text: "downloading the result from the Pi" });
           Promise.all([part(id, "gcode"), part(id, "m3f")])
-            .then(function (a) { piDone({ t: "done", ok: true, gcode: a[0], m3f: a[1] }); })
+            .then(function (a) {
+              piDone({ t: "done", ok: true, gcode: a[0], m3f: a[1] });
+              if (piNote) { var n = piNote; piNote = ""; setTimeout(function () { show(n); }, 300); }
+            })
             .catch(function (e) { fail("couldn't download the result (" + e.message + ")"); });
         }
       }
