@@ -18,6 +18,7 @@ aapt package -f -m -J "$OUT/gen" -M AndroidManifest.xml -S res -I "$JAR"
 javac -nowarn -Xlint:-options -source 8 -target 8 -encoding UTF-8 -bootclasspath "$JAR" \
       -d "$OUT/obj" $(find src "$OUT/gen" -name '*.java')
 dalvik-exchange --dex --output="$OUT/classes.dex" "$OUT/obj"
+[[ -f pairing.local ]] && cp pairing.local "$OUT/assets/pairing.txt"   # private builds only, never committed
 aapt package -f -M AndroidManifest.xml -S res -A "$OUT/assets" -I "$JAR" --rename-manifest-package dev.printview -F "$OUT/unsigned.apk"
 (cd "$OUT" && aapt add unsigned.apk classes.dex)
 zipalign -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"

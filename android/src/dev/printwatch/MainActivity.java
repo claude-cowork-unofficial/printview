@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        builtInPairing();
         Window w = getWindow();
         w.setStatusBarColor(Ui.BG);
         w.setNavigationBarColor(Ui.BG);
@@ -1190,6 +1191,21 @@ public class MainActivity extends Activity {
                     }
                 })
                 .show();
+    }
+
+    /** A private build can carry a pairing code (assets/pairing.txt, never in the public repo): use it once,
+     *  so the app works away from home right after installing. */
+    private void builtInPairing() {
+        if (Api.paired(this) || Api.prefs(this).getBoolean("builtin_pair_used", false)) return;
+        try {
+            java.io.InputStream in = getAssets().open("pairing.txt");
+            byte[] buf = new byte[1024];
+            int n = in.read(buf);
+            in.close();
+            if (n > 0 && Api.importPairing(this, new String(buf, 0, n, "UTF-8"))) {
+                Api.prefs(this).edit().putBoolean("builtin_pair_used", true).apply();
+            }
+        } catch (Exception ignored) { }
     }
 
     private void serverDialog() {

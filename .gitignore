@@ -6,3 +6,4 @@ android/build/
 *.idsig
 *.keystore
 windows/*.exe
+android/pairing.local
