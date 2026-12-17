@@ -13,7 +13,6 @@ nearly full SD card and turns itself on once PrintWatch runs from the SSD.
 """
 import io
 import json
-import re
 import os
 import shutil
 import subprocess
@@ -29,7 +28,6 @@ SAMPLE_S = 0.4              # don't look at frames faster than this
 IN_FPS = 20                 # one layer = one source frame at this rate
 OUT_FPS = 60                # after interpolation
 OUT_W = 1920
-FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 ACTIVE = ("RUNNING", "PAUSE", "PREPARE", "SLICING")
 
 
@@ -57,8 +55,24 @@ class Timelapse:
         self.msg = ""
         self._lock = threading.Lock()
         self.progress = None
+        self._redo_overlay_videos()
         threading.Thread(target=self._loop, daemon=True, name="timelapse").start()
         threading.Thread(target=self._render_loop, daemon=True, name="tl-render").start()
+
+    def _redo_overlay_videos(self):
+        """Once: re-render every past video made with the old name + progress bar overlay, from its saved
+        frames, so all timelapses are plain. Videos already redone carry a "plain" marker file."""
+        try:
+            names = sorted(os.listdir(self.root))
+        except OSError:
+            return
+        for tid in names:
+            d = os.path.join(self.root, tid)
+            if (os.path.exists(os.path.join(d, "timelapse.mp4")) and not os.path.exists(os.path.join(d, "plain"))
+                    and os.path.isdir(os.path.join(d, "frames"))):
+                self.render_q.append(tid)
+        if self.render_q:
+            self.msg = f"Re-making {len(self.render_q)} timelapse video(s) without the name and progress bar"
 
     # ------------------------------------------------------------ status / api
     def free_gb(self):
@@ -296,26 +310,7 @@ class Timelapse:
             n_in = 0
         total = max(1, int(n_in / IN_FPS * OUT_FPS))
         inputs = ["-framerate", str(IN_FPS), "-i", os.path.join(d, "frames", "%05d.jpg")]
-        overlay = self.settings is None or self.settings.get("tl_overlay") is not False
-        if overlay and os.path.exists(FONT):
-            # print name top-left, progress bar along the bottom
-            try:
-                with open(os.path.join(d, "meta.json")) as f:
-                    title = json.load(f).get("job") or ""
-            except (OSError, ValueError):
-                title = ""
-            title = re.sub(r"(?i)(\.gcode)?\.3mf$", "", os.path.basename(title))[:80] or "Print"
-            with open(os.path.join(d, "title.txt"), "w") as f:
-                f.write(title)
-            dur = max(0.1, total / OUT_FPS)
-            fg = (f"[0:v]{vf},drawtext=fontfile={FONT}:textfile='{os.path.join(d, 'title.txt')}':expansion=none:x=36:y=30:fontsize=42:"
-                  f"fontcolor=white:box=1:boxcolor=black@0.45:boxborderw=14,"
-                  f"drawbox=x=0:y=ih-12:w=iw:h=12:color=black@0.5:t=fill[bg];"
-                  f"[1:v]format=rgba[bar];[bg][bar]overlay=x='-w+W*t/{dur:.3f}':y=H-12:shortest=1[out]")
-            inputs += ["-f", "lavfi", "-i", f"color=c=0xFFB224:s={OUT_W}x12:r={OUT_FPS}"]
-            filt = ["-filter_complex", fg, "-map", "[out]"]
-        else:
-            filt = ["-vf", vf]
+        filt = ["-vf", vf]                     # plain video: no name or progress bar drawn on it
         cmd = ["nice", "-n", "19", "ffmpeg", "-y", "-loglevel", "error", *inputs, *filt,
                "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-tune", "film",
                "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-threads", "3",
@@ -340,6 +335,16 @@ class Timelapse:
         if p.returncode != 0:
             raise RuntimeError((err or "ffmpeg error").strip()[-200:])
         os.replace(tmp, out)
+        try:
+            os.remove(os.path.join(d, "timelapse_web.mp4"))   # the old light copy may still have the overlay
+        except OSError:
+            pass
+        try:
+            os.remove(os.path.join(d, "title.txt"))
+        except OSError:
+            pass
+        with open(os.path.join(d, "plain"), "w") as f:     # rendered without the old name/progress-bar overlay
+            f.write("1")
         self._make_web(tid)          # light copy for the web link
         self.msg = f"Video ready: {tid}"
         if self.events:
