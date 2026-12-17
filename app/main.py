@@ -192,6 +192,7 @@ def build_app():
     app.router.add_get("/api/job", api_job)
     app.router.add_get("/api/job/plate.png", api_job_plate)
     app.router.add_get("/api/job/objects", api_job_objects)
+    app.router.add_get("/api/job/pickat", api_job_pick_at)
     app.router.add_get("/api/timelapses", api_timelapses)
     app.router.add_get("/api/timelapses/thumb", api_timelapse_thumb)
     app.router.add_get("/api/timelapses/download", api_timelapse_download)
@@ -1530,19 +1531,70 @@ async def api_job(request):
         return web.json_response({"found": False})
     pl = j["plate"]
     objs = [dict(o, skipped=o["id"] in j["skipped"]) for o in pl["objects"]]
-    return web.json_response({"found": True, "path": j["path"], "plate": pl["index"], "objects": objs,
+    try:
+        pick = (await _job_pick(j))[0] is not None
+    except Exception:  # noqa: BLE001
+        pick = False
+    return web.json_response({"found": True, "pick": pick, "path": j["path"], "plate": pl["index"], "objects": objs,
                               "filaments": pl["filaments"], "seconds": pl["seconds"], "weight_g": pl["weight_g"]})
+
+
+_pick_cache = {}
+
+
+async def _job_pick(j):
+    """(ids grid, background) for the running job's plate, cached per file."""
+    key = (j["local"], os.path.getmtime(j["local"]), j["plate"]["index"])
+    if key not in _pick_cache:
+        _pick_cache.clear()
+        oids = [o["id"] for o in j["plate"]["objects"]]
+        _pick_cache[key] = await _run(sd.pick_layer, j["local"], j["plate"]["index"], oids)
+    return _pick_cache[key]
 
 
 async def api_job_plate(request):
     try:
         j = await _current_job(request.app)
-        png = await _run(sd.plate_png, j["local"], j["plate"]["index"]) if j and j["plate"] else None
+        png = None
+        if j and j["plate"]:
+            sel = [int(x) for x in request.query.get("sel", "").split(",") if x.strip().isdigit()]
+            ids, bg = await _job_pick(j)
+            if ids is not None and (sel or j["skipped"]):
+                png = await _run(sd.highlight_png, ids, bg, sel, set(j["skipped"]))
+            if png is None:
+                png = await _run(sd.plate_png, j["local"], j["plate"]["index"])
     except Exception as e:  # noqa: BLE001
         return _sd_error(e)
     if not png:
         raise web.HTTPNotFound()
     return web.Response(body=png, content_type="image/png", headers={"Cache-Control": "max-age=600"})
+
+
+async def api_job_pick_at(request):
+    """Which object is at a spot on the plate picture (x and y from 0 to 1)."""
+    try:
+        j = await _current_job(request.app)
+        if not j or not j["plate"]:
+            return web.json_response({"id": 0})
+        ids, _bg = await _job_pick(j)
+        if ids is None:
+            return web.json_response({"id": 0, "pick": False})
+        h, w = ids.shape
+        x, y = float(request.query.get("x", -1)), float(request.query.get("y", -1))
+        cx, cy = int(x * w), int(y * h)
+        best = 0
+        for r in range(0, 13, 2):   # nearest object within a few pixels, so a near miss still picks it
+            ys, xs = slice(max(0, cy - r), min(h, cy + r + 1)), slice(max(0, cx - r), min(w, cx + r + 1))
+            vals = ids[ys, xs]
+            vals = vals[vals > 0]
+            if vals.size:
+                import numpy as np
+                u, c = np.unique(vals, return_counts=True)
+                best = int(u[c.argmax()])
+                break
+        return web.json_response({"id": best, "pick": True})
+    except Exception as e:  # noqa: BLE001
+        return _sd_error(e)
 
 
 _objmap_cache = {}

@@ -518,6 +518,94 @@ def object_map(local_path, index, cell=1.0, bed=256):
     return {"bed": bed, "cell": cell, "objects": out}
 
 
+def _png(z, name):
+    from PIL import Image
+    import io
+    try:
+        return Image.open(io.BytesIO(z.read(name))).convert("RGBA")
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def pick_layer(local_path, index, object_ids):
+    """Read the plate's pick picture (every object drawn in its own flat color) into a grid of object ids,
+    and find which plate picture it lines up with. Bambu Studio / Orca color = identify_id (R + G<<8 + B<<16);
+    the PrintView slicer colors by list position (R + G<<8) with blue = 0xA5.
+    Returns (ids as a 2D numpy array, background RGBA image) or (None, None) when the file has no usable pick."""
+    import numpy as np
+    from PIL import Image
+    with zipfile.ZipFile(local_path) as z:
+        names = set(z.namelist())
+        pick = _png(z, f"Metadata/pick_{index}.png") if f"Metadata/pick_{index}.png" in names else None
+        if pick is None:
+            return None, None
+        a = np.asarray(pick).astype(np.uint32)
+        opaque = a[..., 3] > 0
+        if opaque.sum() < 20:
+            return None, None
+        v = a[..., 0] | (a[..., 1] << 8) | (a[..., 2] << 16)
+        ids = np.zeros(v.shape, np.int64)
+        known = set(int(i) for i in object_ids)
+        ours = (a[..., 2] == 0xA5) & opaque
+        if ours.sum() > opaque.sum() * 0.5:
+            pos = (a[..., 0] | (a[..., 1] << 8)).astype(np.int64)
+            lut = np.zeros(max(len(object_ids) + 1, int(pos.max()) + 1), np.int64)
+            for i, oid in enumerate(object_ids):
+                lut[i + 1] = oid
+            ids = np.where(ours, lut[np.clip(pos, 0, len(lut) - 1)], 0)
+        else:
+            for oid in known:
+                ids[(v == oid) & opaque] = oid
+        if (ids > 0).sum() < opaque.sum() * 0.5:   # not a pick picture (some slicers store a normal render here)
+            return None, None
+        mask = ids > 0
+        best, score = None, 0.0
+        for nm in (f"Metadata/plate_{index}.png", f"Metadata/plate_no_light_{index}.png", f"Metadata/top_{index}.png"):
+            if nm not in names:
+                continue
+            bg = _png(z, nm)
+            if bg is None:
+                continue
+            if bg.size != pick.size:
+                bg = bg.resize(pick.size, Image.BILINEAR)
+            m2 = np.asarray(bg)[..., 3] > 20
+            iou = (mask & m2).sum() / max(1, (mask | m2).sum())
+            if iou > score:
+                best, score = bg, iou
+        if best is None or score < 0.6:
+            return None, None
+        return ids, best
+
+
+def highlight_png(ids, bg, selected, skipped):
+    """The plate picture with picked objects tinted red and outlined, skipped ones grayed out."""
+    import io
+    import numpy as np
+    from PIL import Image, ImageFilter
+    img = np.asarray(bg).astype(np.float32).copy()
+    def tint(m, rgb, k):
+        img[m, :3] = img[m, :3] * (1 - k) + np.array(rgb, np.float32) * k
+    sk = np.isin(ids, list(skipped)) if skipped else np.zeros(ids.shape, bool)
+    if sk.any():   # skipped: faded gray
+        gray = img[sk, :3].mean(axis=1, keepdims=True) * 0.5 + 40
+        img[sk, :3] = gray
+        img[sk, 3] = img[sk, 3] * 0.35
+    for oid in selected or []:
+        m = ids == oid
+        if not m.any():
+            continue
+        tint(m, (255, 70, 60), 0.55)
+        mi = Image.fromarray((m * 255).astype(np.uint8))
+        grown = np.asarray(mi.filter(ImageFilter.MaxFilter(5))) > 0
+        edge = grown & ~m
+        img[edge, :3] = (255, 60, 50)
+        img[edge, 3] = 255
+    out = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), "RGBA")
+    buf = io.BytesIO()
+    out.save(buf, "PNG")
+    return buf.getvalue()
+
+
 def plate_png(local_path, index):
     """Picture of one plate. index 0 = the first plate that has a picture (a file sliced from only
     plate 3, say, has no plate_1 picture)."""

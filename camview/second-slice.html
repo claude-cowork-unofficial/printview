@@ -14416,6 +14416,29 @@ function stlBytes(tris) { // binary STL from a Float32Array of triangle corners
   }
   return new Uint8Array(buf);
 }
+// Pick image for skipping objects: the same camera as the plate picture, every object one flat color
+// (red = its place in the plate list, counting from 1; blue = 0xA5 marks this numbering), no light, no smoothing.
+// PrintView reads it to highlight the object you pick on the plate picture. Raw RGBA, bottom row first (OpenGL order).
+function renderPick(size) {
+  const r = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, alpha: true });
+  r.setPixelRatio(1); r.setSize(size, size); r.setClearColor(0x000000, 0);
+  const s = new THREE.Scene(), box = new THREE.Box3();
+  objects.forEach((o, i) => {
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(o.tris, 3));
+    const c = new THREE.Color(); c.setRGB(((i + 1) & 255) / 255, (((i + 1) >> 8) & 255) / 255, 0xA5 / 255);
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide })); m.position.set(o.x, o.y, 0); s.add(m);
+    box.expandByObject(m);
+  });
+  const bs = box.getBoundingSphere(new THREE.Sphere());
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 5000); cam.up.set(0, 0, 1);
+  const d = bs.radius / Math.sin(15 * Math.PI / 180) * 1.05;
+  cam.position.copy(bs.center).add(new THREE.Vector3(0.5, -0.8, 0.6).normalize().multiplyScalar(d)); cam.lookAt(bs.center);
+  r.render(s, cam);
+  const gl = r.getContext(), out = new Uint8Array(size * size * 4);
+  gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, out);
+  r.dispose();
+  return out;
+}
 async function pngToRgba(png, size) { // Orca's thumbnail structure is raw RGBA, bottom row first (OpenGL order)
   const bmp = await createImageBitmap(new Blob([png], { type: 'image/png' }));
   const c = document.createElement('canvas'); c.width = size; c.height = size;
@@ -14519,7 +14542,7 @@ async function engineSlice() {
     let thumbDir = '';
     try {
       const plate = await pngToRgba(renderThumb(512), 512), top = await pngToRgba(renderThumb(512, true), 512);
-      files.push({ path: '/work/thumbs/plate.rgba', data: plate }, { path: '/work/thumbs/top.rgba', data: top }, { path: '/work/thumbs/pick.rgba', data: top });
+      files.push({ path: '/work/thumbs/plate.rgba', data: plate }, { path: '/work/thumbs/top.rgba', data: top }, { path: '/work/thumbs/pick.rgba', data: renderPick(512) });
       thumbDir = '/work/thumbs';
     } catch (e) { console.warn('thumbnail render failed', e); }
     engineStatusCb = (o) => { progress(Math.min(0.98, Math.max(0.02, o.percent / 100))); status('Orca: ' + o.text); };

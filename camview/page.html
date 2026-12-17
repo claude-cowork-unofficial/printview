@@ -1667,11 +1667,11 @@ VIEWS.job = {
       if (!j.found) { box.innerHTML = '<div class="mu">No current job found on the SD card.</div>'; return; }
       const COLORS = ["#4f9dff", "#ffb547", "#4fd18b", "#c792ff", "#ff7aa8", "#5ad7e0", "#d9d26a", "#ff8f5c", "#8fa8ff", "#9be36b"];
       const objs = j.objects.map((o, i) => Object.assign({}, o, {n: i + 1, col: COLORS[i % COLORS.length]}));
-      box.innerHTML = `<div class="row" style="margin:0 0 8px"><div class="h grow" style="margin:0">Plate ${j.plate}</div><span class="mu sm" id="jMapHint">Loading the plate map...</span></div>
-        <div style="position:relative"><canvas id="jMap" style="width:100%;aspect-ratio:1;max-height:420px;display:block;margin:0 auto;background:var(--s2);border-radius:14px;touch-action:manipulation"></canvas></div>
-        <img src="${BASE}/api/job/plate.png?t=${Date.now()}" style="width:100%;max-height:200px;object-fit:contain;background:var(--s2);border-radius:14px;margin-top:10px">
-        <div class="row" style="margin:14px 0 4px"><div class="h grow" style="margin:0">Objects</div><span class="mu sm">tap on the map or tick below</span></div>
-        <div class="list">${objs.map(o => `<label class="ck"><input type="checkbox" value="${o.id}" ${o.skipped ? "disabled" : ""}><span style="display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:7px;margin-right:8px;font-weight:700;font-size:13px;color:#111;background:${o.skipped ? "var(--fa)" : o.col}">${o.n}</span><span class="grow" style="${o.skipped ? "text-decoration:line-through;color:var(--fa)" : ""}">${esc(o.name)}</span>${o.skipped ? '<span class="fa sm">skipped</span>' : ""}</label>`).join("")}</div>
+      box.innerHTML = `<div class="row" style="margin:0 0 8px"><div class="h grow" style="margin:0">Plate ${j.plate}</div><span class="mu sm" id="jMapHint">${j.pick ? "Tap an object to pick it" : "Loading the plate map..."}</span></div>
+        <img id="jImg" src="${BASE}/api/job/plate.png?t=${Date.now()}" style="width:100%;max-height:420px;object-fit:contain;background:#000;border-radius:14px;display:block;${j.pick ? "cursor:pointer" : ""}">
+        <div style="position:relative;${j.pick ? "display:none" : ""}"><canvas id="jMap" style="width:100%;aspect-ratio:1;max-height:420px;display:block;margin:10px auto 0;background:var(--s2);border-radius:14px;touch-action:manipulation"></canvas></div>
+        <div class="row" style="margin:14px 0 4px"><div class="h grow" style="margin:0">Objects</div><span class="mu sm">${j.pick ? "tap the picture or tick below" : "tap on the map or tick below"}</span></div>
+        <div class="list">${objs.map(o => `<label class="ck"><input type="checkbox" value="${o.id}" ${o.skipped ? "disabled" : ""}><span style="display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;border-radius:7px;margin-right:8px;font-weight:700;font-size:13px;color:#111;background:${o.skipped ? "var(--fa)" : j.pick ? "#3a3f48;color:#eee" : o.col}">${o.n}</span><span class="grow" style="${o.skipped ? "text-decoration:line-through;color:var(--fa)" : ""}">${esc(o.name)}</span>${o.skipped ? '<span class="fa sm">skipped</span>' : ""}</label>`).join("")}</div>
         <button class="btn bad" id="jSkip" style="width:100%;margin-top:12px">Skip selected objects</button>`;
       const cv = $("#jMap"), boxes = [...box.querySelectorAll("input[type=checkbox]")];
       let map = null;
@@ -1700,7 +1700,26 @@ VIEWS.job = {
           g.fillText(o.skipped ? "x" : String(o.n), px, py + .5); g.textAlign = "start"; g.textBaseline = "alphabetic";
         }
       };
-      boxes.forEach(b => b.onchange = draw);
+      const im = $("#jImg");
+      let imgSeq = 0;
+      const plate = () => {
+        if (!j.pick) return;
+        const seq = ++imgSeq, url = `${BASE}/api/job/plate.png?sel=${[...picked()].join(",")}&t=${Date.now()}`, pre = new Image();
+        pre.onload = () => { if (seq === imgSeq) im.src = url; };
+        pre.src = url;
+      };
+      boxes.forEach(b => b.onchange = () => { draw(); plate(); });
+      if (j.pick) im.onclick = async ev => {
+        const r = im.getBoundingClientRect(), nw = im.naturalWidth || 1, nh = im.naturalHeight || 1;
+        const k = Math.min(r.width / nw, r.height / nh), ox = (r.width - nw * k) / 2, oy = (r.height - nh * k) / 2;
+        const x = (ev.clientX - r.left - ox) / (nw * k), y = (ev.clientY - r.top - oy) / (nh * k);
+        if (x < 0 || y < 0 || x > 1 || y > 1) return;
+        try {
+          const p = await api(`/api/job/pickat?x=${x.toFixed(4)}&y=${y.toFixed(4)}`);
+          const cb = boxes.find(b => +b.value === p.id);
+          if (cb) { cb.checked = !cb.checked; draw(); plate(); }
+        } catch (e) { toast(e.message); }
+      };
       cv.onclick = ev => {
         if (!map) return;
         const r = cv.getBoundingClientRect(), n = map.bed / map.cell, k = r.width / n;
@@ -1717,7 +1736,7 @@ VIEWS.job = {
         const cb = boxes.find(b => +b.value === best.id); cb.checked = !cb.checked; draw();
       };
       window.addEventListener("resize", draw);
-      api("/api/job/objects").then(m => {
+      if (!j.pick) api("/api/job/objects").then(m => {
         map = m;
         const hint = $("#jMapHint");
         if (!Object.keys(m.objects || {}).length) { cv.style.display = "none"; if (hint) hint.textContent = "No plate map in this file"; return; }
@@ -1726,7 +1745,7 @@ VIEWS.job = {
       }).catch(() => { cv.style.display = "none"; const h = $("#jMapHint"); if (h) h.textContent = "Plate map unavailable"; });
       $("#jSkip").onclick = () => {
         const ids = [...picked()];
-        if (!ids.length) return toast("Tap the objects to skip on the map, or tick them");
+        if (!ids.length) return toast(j.pick ? "Tap the objects to skip on the picture, or tick them" : "Tap the objects to skip on the map, or tick them");
         const names = objs.filter(o => ids.includes(o.id)).map(o => o.n + " " + o.name).join(", ");
         confirmBox("Skip " + ids.length + " object" + (ids.length > 1 ? "s" : "") + "?", names + ". The printer stops printing " + (ids.length > 1 ? "them" : "it") + " for the rest of this job. This can't be undone.", "Skip", async () => {
           try { await api("/api/cmd", {action: "skip", objects: ids}); toast("Skipping..."); setTimeout(() => this.load(), 3000); } catch (e) { toast(e.message); }

@@ -62,7 +62,7 @@ def tag_for(role):
 # API calls allowed through (everything the phone app uses, minus phone pairing)
 BLOCKED = ("/api/pair", "/api/remote", "/api/login", "/api/camview", "/api/bed/", "/api/timelapse/import")
 # What anyone with the link (no code, or frozen) may read. Nothing that changes anything.
-READ_ONLY = ("/api/status", "/api/job", "/api/job/plate.png", "/api/job/objects")
+READ_ONLY = ("/api/status", "/api/job", "/api/job/plate.png", "/api/job/objects", "/api/job/pickat")
 # Anyone with the link may look at (GET) everything else too, except these. Nothing that changes anything
 # is a GET, so view-only can never change the printer; uploads are POSTs and stay blocked.
 PUBLIC_DENY = ("/api/audio.pcm",)          # live sound stays master-only; the Owner page (/admin/) is master-only below
@@ -649,7 +649,7 @@ class H(BaseHTTPRequestHandler):
         if method == "GET" and sub == "/api/streams" and not (s and s["role"] == "master" and not view_only):
             return self.public_streams(query)      # everyone may watch the data flow, minus addresses and serials
         if view_only and method == "GET" and sub in READ_ONLY:
-            return self.read_only(sub)
+            return self.read_only(sub, query)
         if view_only and method == "GET" and sub.startswith("/api/") and not sub.startswith(BLOCKED + PUBLIC_DENY):
             return self.proxy(method, sub + ("?" + query if query else ""))
         if s and s["role"] != "master" and method == "GET" and sub == "/api/status":
@@ -747,11 +747,11 @@ class H(BaseHTTPRequestHandler):
             return self.json(502, {"ok": False, "error": "PrintWatch isn't answering"})
         return self.send(200, redact(body), "application/json")
 
-    def read_only(self, sub):
+    def read_only(self, sub, query=""):
         """Status is cached for a second so lots of viewers cost the printer app one request a second.
         Everyone but the master code gets it with the serial numbers taken out."""
-        if sub in ("/api/job/plate.png", "/api/job/objects"):
-            return self.proxy("GET", sub)
+        if sub in ("/api/job/plate.png", "/api/job/objects", "/api/job/pickat"):
+            return self.proxy("GET", sub + ("?" + query if query else ""))
         if sub == "/api/job":
             try:
                 with urllib.request.urlopen(APP + "/api/job", timeout=60) as r:

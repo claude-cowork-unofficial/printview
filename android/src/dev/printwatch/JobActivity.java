@@ -1,7 +1,13 @@
 package dev.printwatch;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Matrix;
+import android.graphics.drawable.Drawable;
+import android.view.MotionEvent;
+import android.widget.CompoundButton;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.Button;
@@ -26,6 +32,8 @@ public class JobActivity extends Base {
     private final List<CheckBox> boxes = new ArrayList<>();
     private final List<Integer> ids = new ArrayList<>();
     private final List<String> names = new ArrayList<>();
+    private boolean pick;          // the file has a pick picture: tap the plate, picked objects light up on it
+    private int imgSeq;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -39,6 +47,12 @@ public class JobActivity extends Base {
         img.setScaleType(ImageView.ScaleType.FIT_CENTER);
         box.addView(img, new FrameLayout.LayoutParams(-1, Ui.dp(c, 260)));
         p.addView(box);
+        img.setOnTouchListener(new View.OnTouchListener() {
+            public boolean onTouch(View v, MotionEvent ev) {
+                if (ev.getAction() == MotionEvent.ACTION_UP && pick) tapPlate(ev.getX(), ev.getY());
+                return pick;
+            }
+        });
         meta = Ui.text(c, "", 13, Ui.MUTED, false);
         meta.setTypeface(Ui.MONO);
         meta.setPadding(0, Ui.dp(c, 8), 0, 0);
@@ -73,11 +87,53 @@ public class JobActivity extends Base {
                     return;
                 }
                 status.setVisibility(View.GONE);
-                image("/api/job/plate.png?t=" + System.currentTimeMillis(), img);
+                pick = v.optBoolean("pick");
                 StringBuilder m = new StringBuilder(v.optString("path")).append("  ·  plate ").append(v.optInt("plate"));
                 if (v.optInt("seconds") > 0) m.append("\n~").append(Ui.mins(v.optInt("seconds") / 60.0)).append(" total");
+                if (pick) m.append("\nTap an object on the picture to pick it");
                 meta.setText(m.toString());
                 render(v.optJSONArray("objects"));
+                plate();
+            }
+        });
+    }
+
+    /** The plate picture, with the ticked objects highlighted (and skipped ones faded) by PrintView. */
+    private void plate() {
+        StringBuilder sel = new StringBuilder();
+        for (int i = 0; i < boxes.size(); i++)
+            if (boxes.get(i).isChecked()) sel.append(sel.length() > 0 ? "," : "").append(ids.get(i));
+        final String path = "/api/job/plate.png?sel=" + sel + "&t=" + System.currentTimeMillis();
+        final int seq = ++imgSeq;
+        net.execute(new Runnable() {
+            public void run() {
+                try {
+                    Api.Resp r = Api.get(JobActivity.this, path, null, 60000);
+                    if (r.code == 200 && r.body != null) {
+                        final Bitmap bm = BitmapFactory.decodeByteArray(r.body, 0, r.body.length);
+                        ui.post(new Runnable() { public void run() { if (seq == imgSeq) img.setImageBitmap(bm); } });
+                    }
+                } catch (Exception ignored) { }
+            }
+        });
+    }
+
+    /** Tap on the plate picture: ask PrintView which object is there and tick it (or untick it). */
+    private void tapPlate(float vx, float vy) {
+        Drawable d = img.getDrawable();
+        if (d == null) return;
+        Matrix inv = new Matrix();
+        if (!img.getImageMatrix().invert(inv)) return;
+        float[] pt = {vx - img.getPaddingLeft(), vy - img.getPaddingTop()};
+        inv.mapPoints(pt);
+        final float x = pt[0] / d.getIntrinsicWidth(), y = pt[1] / d.getIntrinsicHeight();
+        if (x < 0 || y < 0 || x > 1 || y > 1) return;
+        getJson("/api/job/pickat?x=" + x + "&y=" + y, new Done<JSONObject>() {
+            public void run(JSONObject v, String e) {
+                if (e != null || v == null) return;
+                int id = v.optInt("id");
+                for (int i = 0; i < ids.size(); i++)
+                    if (ids.get(i) == id) { boxes.get(i).setChecked(!boxes.get(i).isChecked()); return; }
             }
         });
     }
@@ -96,6 +152,9 @@ public class JobActivity extends Base {
             cb.setEnabled(!skipped);
             cb.setPadding(Ui.dp(this, 6), Ui.dp(this, 8), 0, Ui.dp(this, 8));
             objs.addView(cb);
+            cb.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+                public void onCheckedChanged(CompoundButton b, boolean on) { plate(); }
+            });
             if (!skipped) { boxes.add(cb); ids.add(o.optInt("id")); names.add(o.optString("name")); active++; }
         }
         if (a == null || a.length() == 0) note(objs, "This plate has no object list (single object or older slicer).");
@@ -108,7 +167,7 @@ public class JobActivity extends Base {
         StringBuilder nm = new StringBuilder();
         for (int i = 0; i < boxes.size(); i++)
             if (boxes.get(i).isChecked()) { sel.add(ids.get(i)); nm.append("\n• ").append(names.get(i)); }
-        if (sel.isEmpty()) { toast("Tick the objects to skip"); return; }
+        if (sel.isEmpty()) { toast(pick ? "Tap an object on the plate, or tick it" : "Tick the objects to skip"); return; }
         if (sel.size() == boxes.size()) { toast("That's every object. Use Stop instead."); return; }
         confirm("Skip " + sel.size() + " object" + (sel.size() == 1 ? "" : "s") + "?", nm.toString().trim(), "Skip", new Runnable() {
             public void run() {
