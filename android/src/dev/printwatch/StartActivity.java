@@ -392,12 +392,14 @@ public class StartActivity extends Base {
         for (int i = 0; i < arr.length; i++) arr[i] = -1;
         boolean ext = false;
         for (int[] m : mapping) { arr[m[0] - 1] = m[1]; if (m[1] == 254) ext = true; }
-        boolean ams = useAms.isChecked() && !ext;
+        boolean amsUsed = false;
+        for (int[] m : mapping) if (m[1] != 254) amsUsed = true;
+        boolean ams = useAms.isChecked() && amsUsed;
         StringBuilder am = new StringBuilder("[");
         for (int i = 0; i < arr.length; i++) am.append(i > 0 ? "," : "").append(arr[i]);
         am.append("]");
         return "{\"path\":" + JSONObject.quote(path) + ",\"plate\":" + plate.optInt("index")
-                + ",\"use_ams\":" + ams + ",\"ams_mapping\":" + (ams ? am.toString() : "[]")
+                + ",\"use_ams\":" + ams + ",\"ams_mapping\":" + (useAms.isChecked() ? am.toString() : "[]")
                 + ",\"timelapse\":" + timelapse.isChecked() + ",\"bed_leveling\":" + level.isChecked()
                 + ",\"flow_cali\":false,\"vibration_cali\":" + vib.isChecked() + ",\"speed\":" + speed + "}";
     }
@@ -410,16 +412,19 @@ public class StartActivity extends Base {
         for (int i = 0; i < arr.length; i++) arr[i] = -1;
         boolean ext = false;
         for (int[] m : mapping) { arr[m[0] - 1] = m[1]; if (m[1] == 254) ext = true; }
-        final boolean ams = useAms.isChecked() && !ext;
+        boolean amsUsed = false;
+        for (int[] m : mapping) if (m[1] != 254) amsUsed = true;
+        final boolean ams = useAms.isChecked() && amsUsed;
+        final boolean mixed = ams && ext;
         StringBuilder am = new StringBuilder("[");
         for (int i = 0; i < arr.length; i++) am.append(i > 0 ? "," : "").append(arr[i]);
         am.append("]");
         final String json = "{\"path\":" + JSONObject.quote(path) + ",\"plate\":" + plate.optInt("index")
-                + ",\"use_ams\":" + ams + ",\"ams_mapping\":" + (ams ? am.toString() : "[]")
+                + ",\"use_ams\":" + ams + ",\"ams_mapping\":" + (useAms.isChecked() ? am.toString() : "[]")
                 + ",\"timelapse\":" + timelapse.isChecked() + ",\"bed_leveling\":" + level.isChecked()
                 + ",\"flow_cali\":" + flow.isChecked() + ",\"vibration_cali\":" + vib.isChecked() + ",\"speed\":" + speed + "}";
         final String head = getIntent().getStringExtra("title") + "  ·  plate " + plate.optInt("index")
-                + (ams ? "" : "\nFrom the external spool.");
+                + (mixed ? "\nMixes the external spool with the AMS: the printer pauses at each switch to the external spool and asks you to swap, then tap Resume." : ams ? "" : "\nFrom the external spool.");
         post("/api/spools/check", json, new Done<JSONObject>() { public void run(JSONObject chk, String ce) {
         confirm("Start this print?", head + preCheckText(chk), "Start",
                 new Runnable() {

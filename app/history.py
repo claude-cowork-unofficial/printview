@@ -127,10 +127,10 @@ class History:
             mapping, use_ams = f.get("mapping"), f.get("use_ams", True)
             for x in f.get("filaments") or []:
                 slot = None
-                if not use_ams:
-                    slot = EXTERNAL
-                elif mapping and 0 < x.get("id", 0) <= len(mapping):
+                if mapping and 0 < x.get("id", 0) <= len(mapping):
                     slot = mapping_to_slot(mapping[x["id"] - 1])
+                elif not use_ams:
+                    slot = EXTERNAL
                 elif x.get("slot") is not None:
                     slot = x["slot"]
                 g = round((x.get("used_g") or 0) * frac, 1)

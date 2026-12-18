@@ -1531,10 +1531,10 @@ VIEWS.print = {
         $("#pStart").disabled = !status || status.printer.busy;
         const mkBody = () => {
           const map = fil.map(fl => [fl.id, +box.querySelector(`[data-fid="${fl.id}"]`).value]);
-          const useExt = map.some(m => m[1] === 254);
+          const useAms = map.some(m => m[1] !== 254);
           const arr = new Array(Math.max(1, ...map.map(m => m[0]))).fill(-1);
           map.forEach(([id, slot]) => arr[id - 1] = slot);
-          return {path: f.path, plate: plate.index, use_ams: !useExt, ams_mapping: useExt ? [] : arr, timelapse: $("#oTl").checked,
+          return {path: f.path, plate: plate.index, use_ams: useAms, ams_mapping: arr, timelapse: $("#oTl").checked,
             bed_leveling: $("#oLvl").checked, flow_cali: false, vibration_cali: $("#oVib").checked, speed: +$("#oSpd").value};
         };
         $("#pDel").onclick = () => confirmBox("Delete " + f.title + "?", "It's removed from the printer's SD card. A copy stays on the Pi under Recently deleted.", "Delete", async () => {
@@ -1552,12 +1552,12 @@ VIEWS.print = {
         };
         $("#pStart").onclick = () => {
           const map = fil.map(fl => [fl.id, +box.querySelector(`[data-fid="${fl.id}"]`).value]);
-          const useExt = map.some(m => m[1] === 254);
+          const useExt = map.some(m => m[1] === 254), useAms = map.some(m => m[1] !== 254);
           const arr = new Array(Math.max(1, ...map.map(m => m[0]))).fill(-1);
           map.forEach(([id, slot]) => arr[id - 1] = slot);
-          const body = {path: f.path, plate: plate.index, use_ams: !useExt, ams_mapping: useExt ? [] : arr, timelapse: $("#oTl").checked,
+          const body = {path: f.path, plate: plate.index, use_ams: useAms, ams_mapping: arr, timelapse: $("#oTl").checked,
             bed_leveling: $("#oLvl").checked, flow_cali: false, vibration_cali: $("#oVib").checked, speed: +$("#oSpd").value};
-          preCheck(body).then(extra => confirmBox("Start this print?", f.title + " · plate " + plate.index + (useExt ? "\nFrom the external spool." : "") + extra, "Start", async () => {
+          preCheck(body).then(extra => confirmBox("Start this print?", f.title + " · plate " + plate.index + (useExt ? (useAms ? "\nMixes the external spool with the AMS: the printer pauses at each switch to the external spool and asks you to swap, then tap Resume." : "\nFrom the external spool.") : "") + extra, "Start", async () => {
             try { await api("/api/print", body); toast("Print started"); renderTabs(); } catch (e) { toast(e.message); }
           }));
         };

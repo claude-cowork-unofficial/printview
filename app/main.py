@@ -1248,10 +1248,10 @@ def _job_filaments(plate, mapping, use_ams, trays=None):
     out = []
     for fl in plate.get("filaments") or []:
         slot = None
-        if not use_ams:
-            slot = 254
-        elif mapping and 0 < fl["id"] <= len(mapping):
+        if mapping and 0 < fl["id"] <= len(mapping):
             slot = mapping_to_slot(mapping[fl["id"] - 1])
+        elif not use_ams:
+            slot = 254
         out.append({"id": fl["id"], "type": fl.get("type"), "color": fl.get("color"), "used_g": fl.get("used_g"),
                     "used_m": fl.get("used_m"), "g": fl.get("used_g"), "slot": slot})
     return out

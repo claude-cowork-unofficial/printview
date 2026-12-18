@@ -156,6 +156,38 @@ def _num(v):
         return None
 
 
+
+def build_mapping(ams_mapping, use_ams=True):
+    """Filament -> slot mapping in the form Bambu Studio sends it (P1 firmware 01.10+ reads ams_mapping2).
+    Slots: 0-15 = AMS unit*4 + tray, 128+ = AMS HT unit, 254/255 = external spool, -1 = unused.
+    The external spool can be mixed with AMS slots: use_ams stays on, and the "external spool change assist"
+    flag (cfg bit 0) makes the printer pause and ask for the swap whenever the external filament comes up."""
+    v0, v2, n_ams, n_ext = [], [], 0, 0
+    for m in ams_mapping or []:
+        try:
+            m = int(m)
+        except (TypeError, ValueError):
+            m = -1
+        if m in (254, 255):
+            n_ext += 1
+            v0.append(-1)
+            v2.append({"ams_id": 255, "slot_id": 0})
+        elif m >= 128:
+            n_ams += 1
+            v0.append(m)
+            v2.append({"ams_id": m, "slot_id": 0})
+        elif 0 <= m <= 15:
+            n_ams += 1
+            v0.append(m)
+            v2.append({"ams_id": m // 4, "slot_id": m % 4})
+        else:
+            v0.append(-1)
+            v2.append({"ams_id": 255, "slot_id": 255})
+    if not v0:                       # nothing chosen: old behavior
+        return {"use_ams": bool(use_ams), "ams_mapping": [0] if use_ams else [], "ams_mapping2": [], "cfg": "0"}
+    assist = n_ext > 0 and (n_ams > 0 or n_ext > 1)
+    return {"use_ams": n_ams > 0, "ams_mapping": v0, "ams_mapping2": v2, "cfg": "1" if assist else "0"}
+
 class BambuPrinter:
     def __init__(self, ip: str, serial: str, access_code: str, port: int = 8883):
         self.ip = ip
@@ -385,9 +417,9 @@ class BambuPrinter:
             "bed_type": "auto",
             "timelapse": bool(timelapse), "bed_leveling": bool(bed_leveling), "bed_levelling": bool(bed_leveling),
             "flow_cali": bool(flow_cali), "vibration_cali": bool(vibration_cali), "layer_inspect": False,
-            "use_ams": bool(use_ams), "ams_mapping": [int(x) for x in ams_mapping] if ams_mapping else [0],
             "subtask_name": title, "profile_id": "0", "project_id": "0", "subtask_id": "0", "task_id": "0",
         }}
+        payload["print"].update(build_mapping(ams_mapping, use_ams))
         if timelapse:   # the printer's own timelapse recorder is a separate switch; turn it on first
             self._publish({"camera": {"sequence_id": self._next_seq(), "command": "ipcam_timelapse",
                                       "control": "enable"}})
