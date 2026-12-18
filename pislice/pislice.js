@@ -15,6 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 if (process.argv[2] === "--job") return runJob(process.argv[3]);   // the child process side
+if (process.argv[2] === "--step") return runStep(process.argv[3]);  // STEP -> triangles, child side
 
 const http = require("http");
 const crypto = require("crypto");
@@ -155,6 +156,7 @@ http.createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": size, "Cache-Control": "no-store" });
       return fs.createReadStream(f).pipe(res);
     }
+    if (req.method === "POST" && u.pathname === "/step") return stepRequest(req, res);
     if (req.method === "GET" && u.pathname === "/ping") return send(res, 200, { ok: true, busy: !!running, waiting: queue.length });
     send(res, 404, { ok: false, error: "not found" });
   } catch (e) {
@@ -162,6 +164,88 @@ http.createServer(async (req, res) => {
     send(res, 400, { ok: false, error: String(e.message || e) });
   }
 }).listen(PORT, process.env.PISLICE_HOST || "127.0.0.1", () => log("Slice on Pi listening on " + PORT));
+
+// ------------------------------------------------------------------ STEP files, read on the Pi
+// The phone sends the STEP file and gets back the triangles (Float32, x y z per corner, little endian),
+// so it never has to download the 7.6 MB STEP reader. One at a time, in its own low-priority process.
+let stepChain = Promise.resolve(), stepWaiting = 0;
+function stepRequest(req, res) {
+  // One STEP at a time; others wait their turn (a page can ask twice in a row).
+  if (stepWaiting >= 3) return send(res, 429, { ok: false, error: "The Pi is busy reading STEP files. Try again in a moment." });
+  stepWaiting++;
+  stepChain = stepChain.then(() => new Promise((resolve) => {
+    stepWaiting--;
+    stepOne(req, res, resolve);
+  }));
+}
+
+async function stepOne(req, res, finished) {
+  const dir = path.join(TMP, "step-" + crypto.randomBytes(8).toString("hex"));
+  let cleaned = false;
+  const done = () => { if (cleaned) return; cleaned = true; fs.rmSync(dir, { recursive: true, force: true }); finished(); };
+  if (freeMB() < 1500) { send(res, 503, { ok: false, error: "The Pi doesn't have enough free memory to read this STEP file right now." }); return done(); }
+  try {
+    fs.mkdirSync(dir);
+    await saveBody(req, path.join(dir, "in.step"));
+  } catch (e) { send(res, 400, { ok: false, error: String(e.message || e) }); return done(); }
+  const child = fork(__filename, ["--step", dir], { execArgv: ["--max-old-space-size=1024"], stdio: ["ignore", "inherit", "inherit", "ipc"] });
+  try { os.setPriority(child.pid, 19); } catch (e) { }
+  const timer = setTimeout(() => { try { child.kill("SIGKILL"); } catch (e) { } }, 5 * 60 * 1000);
+  let result = null;
+  child.on("message", (m) => { result = m; });
+  child.on("exit", () => {
+    clearTimeout(timer);
+    try {
+      if (result && result.ok && !res.destroyed) {
+        const f = path.join(dir, "out.f32"), size = fs.statSync(f).size;
+        res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": size, "Cache-Control": "no-store" });
+        const rs = fs.createReadStream(f);
+        rs.on("error", () => { res.destroy(); done(); });
+        res.on("close", () => { rs.destroy(); done(); });   // finished or the phone hung up: clean up either way
+        return rs.pipe(res);
+      }
+      if (!res.destroyed) send(res, 422, { ok: false, error: (result && result.err) || "The Pi couldn't read this STEP file" });
+    } catch (e) { try { send(res, 500, { ok: false, error: String(e.message || e) }); } catch (e2) { } }
+    done();
+  });
+}
+
+function runStep(dir) {
+  const say = (m) => { try { process.send(m); } catch (e) { } };
+  const fail = (e) => { say({ ok: false, err: String(e && e.message || e) }); setTimeout(() => process.exit(1), 100); };
+  process.on("uncaughtException", fail);
+  process.on("unhandledRejection", fail);
+  try {
+    const page = process.env.PISLICE_PAGE || path.join(process.env.HOME || "/root", "camview", "second-slice.html");
+    let html = fs.readFileSync(page, "utf8");
+    const m = html.match(/<script[^>]*id="occtWasm"[^>]*>/);
+    if (!m) throw new Error("The slicer page has no STEP reader");
+    const a = m.index + m[0].length;
+    const wasm = Buffer.from(html.slice(a, html.indexOf("</script>", a)).trim(), "base64");
+    const g = html.indexOf("var occtimportjs");
+    if (g < 0) throw new Error("The slicer page has no STEP reader code");
+    const glue = html.slice(g, html.indexOf("</script>", g));
+    html = null;
+    globalThis.require = require; globalThis.module = { exports: {} }; globalThis.__dirname = __dirname; globalThis.__filename = __filename;
+    (0, eval)(glue);
+    globalThis.occtimportjs({ wasmBinary: new Uint8Array(wasm) }).then((occt) => {
+      const r = occt.ReadStepFile(new Uint8Array(fs.readFileSync(path.join(dir, "in.step"))),
+        { linearUnit: "millimeter", linearDeflectionType: "bounding_box_ratio", linearDeflection: 0.0005, angularDeflection: 0.3 });
+      if (!r.success) return fail("STEP read failed");
+      let n = 0;
+      for (const mm of r.meshes) n += mm.index.array.length;
+      const out = new Float32Array(n * 3);
+      let k = 0;
+      for (const mm of r.meshes) {
+        const p = mm.attributes.position.array, idx = mm.index.array;
+        for (let i = 0; i < idx.length; i++) { out[k++] = p[idx[i] * 3]; out[k++] = p[idx[i] * 3 + 1]; out[k++] = p[idx[i] * 3 + 2]; }
+      }
+      fs.writeFileSync(path.join(dir, "out.f32"), Buffer.from(out.buffer));
+      say({ ok: true });
+      setTimeout(() => process.exit(0), 100);
+    }, fail);
+  } catch (e) { fail(e); }
+}
 
 // ------------------------------------------------------------------ one slice, in its own process
 function runJob(dir) {

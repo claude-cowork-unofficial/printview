@@ -487,7 +487,7 @@ PAGE_FILE = os.path.join(HERE, "page.html")
 SLICER_FILE = os.path.join(HERE, "second-slice.html")
 BRIDGE_FILE = os.path.join(HERE, "slicer_bridge.js")
 EARLY_FILE = os.path.join(HERE, "slicer_early.js")
-_slicer_cache = {"key": None, "page": None}
+_slicer_cache = {"key": None, "page": None, "blobs": {}}
 _slicer_lock = threading.Lock()
 
 
@@ -514,6 +514,20 @@ def _slicer_page():
             i = html.rfind(b"</body>")
             html = html[:i] + bridge + html[i:] if i >= 0 else html + bridge
             html += b"\n<script>window.__pvPageComplete = true;</script>\n"   # the early script checks this
+            # Light page: the two big engines (slicing engine 16 MB, STEP reader 10 MB, both base64) are taken
+            # out. Slicing and STEP reading happen on the Pi; the parts are only downloaded if this device
+            # slices or reads STEP itself (/slicer/part/<id>). The page drops from ~10 MB to well under 1 MB.
+            blobs = {}
+            for bid in (b"ssWasm", b"occtWasm"):
+                m = re.search(rb'<script[^>]*id="' + bid + rb'"[^>]*>', html)
+                if not m:
+                    continue
+                a = m.end()
+                e = html.find(b"</script>", a)
+                data = html[a:e]
+                blobs[bid.decode()] = (data, gzip.compress(data, 6), '"' + hashlib.md5(data).hexdigest()[:16] + '"')
+                html = html[:a] + html[e:]
+            _slicer_cache["blobs"] = blobs
             _slicer_cache["page"] = (html, gzip.compress(html, 6), '"' + hashlib.md5(html).hexdigest()[:16] + '"')
             _slicer_cache["key"] = key
         return _slicer_cache["page"]
@@ -611,6 +625,8 @@ class H(BaseHTTPRequestHandler):
 
         if method == "GET" and sub in ("/slicer", "/slicer/"):
             return self.slicer()
+        if method == "GET" and sub in ("/slicer/part/ssWasm", "/slicer/part/occtWasm"):
+            return self.slicer_part(sub.rsplit("/", 1)[1])
         if method == "GET" and sub in ("/", ""):
             visit(self.ip(), self.headers.get("User-Agent") or "", "opens")
             html = open(PAGE_FILE, encoding="utf-8").read().replace("__BASE__", BASE)
@@ -715,6 +731,32 @@ class H(BaseHTTPRequestHandler):
         if method == "GET" and sub == "/detection.jpg":
             return self.proxy(method, sub)
         return self.send(404, "not found")
+
+    def slicer_part(self, bid):
+        """One of the big engine parts of the slicer, only fetched when this device slices or reads STEP itself."""
+        if not _slicer_page():
+            return self.send(404, "not found")
+        part = _slicer_cache["blobs"].get(bid)
+        if not part:
+            return self.send(404, "not found")
+        raw, gz, etag = part
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        use_gz = "gzip" in (self.headers.get("Accept-Encoding") or "")
+        body = gz if use_gz else raw
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        if use_gz:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", "private, no-cache")
+        self.end_headers()
+        self.write_all(body)
 
     def slicer(self):
         """The in-browser slicer (Second Slice). It slices on the viewer's own device; "Send to printer"
@@ -923,10 +965,10 @@ class H(BaseHTTPRequestHandler):
     def pislice_proxy(self, method, sub, query):
         """Pass Slice on Pi requests to the slicing service on this Pi (streams the plate, up to 400 MB)."""
         import http.client
-        if sub not in ("/start", "/status", "/result") or (sub == "/start") != (method == "POST"):
+        if sub not in ("/start", "/status", "/result", "/step") or (sub in ("/start", "/step")) != (method == "POST"):
             return self.send(404, "not found")
         host, port = PISLICE.split("//", 1)[1].split(":")
-        c = http.client.HTTPConnection(host, int(port), timeout=120)
+        c = http.client.HTTPConnection(host, int(port), timeout=330 if sub == "/step" else 120)
         try:
             if method == "POST":
                 try:
@@ -935,7 +977,7 @@ class H(BaseHTTPRequestHandler):
                     n = 0
                 if n <= 4 or n > 400 * 1024 * 1024:
                     return self.json(413, {"ok": False, "error": "Plate too big to send to the Pi (400 MB max)"})
-                c.putrequest("POST", "/start")
+                c.putrequest("POST", sub)
                 c.putheader("Content-Type", "application/octet-stream")
                 c.putheader("Content-Length", str(n))
                 c.endheaders()

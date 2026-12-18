@@ -197,10 +197,49 @@
       }
     };
   }
+  // ---------------------------------------------------------------- light page
+  // The website leaves the two big engines out of the page (slicing engine and STEP reader, ~26 MB of text).
+  // Slicing and STEP reading run on the Pi. A part is only downloaded when this device does that job itself.
+  var parts = {};
+  function partMissing(id) { var e = document.getElementById(id); return !!e && !e.textContent.trim(); }
+  function fetchPart(id) {
+    if (!partMissing(id)) return Promise.resolve();
+    if (!parts[id]) {
+      parts[id] = fetch(BASE + "/slicer/part/" + id, { credentials: "same-origin" })
+        .then(function (r) { if (!r.ok) throw new Error("couldn't download the " + (id === "ssWasm" ? "slicing engine" : "STEP reader") + " (HTTP " + r.status + ")"); return r.text(); })
+        .then(function (t) { document.getElementById(id).textContent = t; })
+        .catch(function (e) { parts[id] = null; throw e; });
+    }
+    return parts[id];
+  }
   if (typeof localLoadEngine === "function") {
     window.loadEngine = function () {
       if (piMode) return Promise.resolve(piWorker());
-      return localLoadEngine.apply(this, arguments);
+      var self = this, args = arguments;
+      if (partMissing("ssWasm")) { try { status("Downloading the slicing engine (16 MB) to slice on this device..."); } catch (e) { } }
+      return fetchPart("ssWasm").then(function () { return localLoadEngine.apply(self, args); });
+    };
+  }
+  var localParseSTEP = window.parseSTEP;
+  if (typeof localParseSTEP === "function") {
+    window.parseSTEP = function (buf) {
+      var self = this, args = arguments;
+      var local = function () {
+        if (partMissing("occtWasm")) { try { status("Downloading the STEP reader (10 MB)..."); } catch (e) { } }
+        return fetchPart("occtWasm").then(function () { return localParseSTEP.apply(self, args); });
+      };
+      if (!partMissing("occtWasm")) return local();
+      try { status("Reading the STEP file on the Pi..."); } catch (e) { }
+      return fetch(BASE + "/api/pislice/step", { method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/octet-stream", "X-PW": "1" }, body: buf })
+        .then(function (r) {
+          if (r.ok) return r.arrayBuffer().then(function (b) { return new Float32Array(b); });
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            if (r.status === 422) throw new Error(j.error || "The Pi couldn't read this STEP file");
+            throw new Error("pi");     // no code, Pi slicer not running, busy: read it here instead
+          });
+        })
+        .catch(function (e) { if (e && e.message !== "pi" && !/fetch|network/i.test(e.message)) throw e; return local(); });
     };
   }
   function addPiSwitch() {
