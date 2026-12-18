@@ -513,6 +513,7 @@ def _slicer_page():
                 html = html[:h + 6] + b"\n" + early + html[h + 6:]
             i = html.rfind(b"</body>")
             html = html[:i] + bridge + html[i:] if i >= 0 else html + bridge
+            html += b"\n<script>window.__pvPageComplete = true;</script>\n"   # the early script checks this
             _slicer_cache["page"] = (html, gzip.compress(html, 6), '"' + hashlib.md5(html).hexdigest()[:16] + '"')
             _slicer_cache["key"] = key
         return _slicer_cache["page"]
@@ -552,7 +553,15 @@ class H(BaseHTTPRequestHandler):
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
-        self.wfile.write(body)
+        self.write_all(body)
+
+    def write_all(self, body):
+        """Send a body in pieces. The connection's 20 s timeout counts for a whole write, so one 20 MB write to a
+        phone on mobile data got cut off partway (the slicer page arrived half-loaded). Each piece gets its own
+        20 s instead, so slow links finish while a stalled connection is still dropped."""
+        view = memoryview(body)
+        for i in range(0, len(view), 256 * 1024):
+            self.wfile.write(view[i:i + 256 * 1024])
 
     def json(self, code, obj, extra=None):
         self.send(code, json.dumps(obj), "application/json", extra)
@@ -737,7 +746,7 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "private, no-cache")     # checks for a new version, re-downloads only if changed
         self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.end_headers()
-        self.wfile.write(body)
+        self.write_all(body)
 
     def public_streams(self, query):
         try:
@@ -946,7 +955,7 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            self.wfile.write(body)
+            self.write_all(body)
         except Exception:
             return self.json(502, {"ok": False, "error": "The Pi's slicer isn't running. Run the Slice on Pi install on the Pi."})
         finally:

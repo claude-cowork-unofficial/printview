@@ -60,3 +60,25 @@
     return origAlert.call(window, msg);
   };
 })();
+
+/* If the connection dropped partway, the browser still shows what arrived: the page looks normal but the
+   STEP reader and the PrintView parts are missing ("Import failed ... extends past end of module").
+   The server ends the page with a marker; if it never arrived, reload once, then say so. */
+(function () {
+  "use strict";
+  window.addEventListener("load", function () {
+    if (window.__pvPageComplete) {
+      try { sessionStorage.removeItem("pv_slicer_reload"); } catch (e) { }
+      return;
+    }
+    var tried = false;
+    try { tried = sessionStorage.getItem("pv_slicer_reload") === "1"; sessionStorage.setItem("pv_slicer_reload", "1"); } catch (e) { }
+    if (!tried) { location.reload(); return; }
+    var d = document.createElement("div");
+    d.style.cssText = "position:fixed;left:12px;right:12px;top:12px;z-index:99999;background:#3a1d1d;color:#fff;border:1px solid #a33;" +
+      "border-radius:12px;padding:14px 16px;font:600 15px system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.5)";
+    d.textContent = "The slicer didn't finish downloading (the connection dropped). Tap here to load it again.";
+    d.onclick = function () { location.reload(); };
+    document.body.appendChild(d);
+  });
+})();
