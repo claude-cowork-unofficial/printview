@@ -161,8 +161,8 @@ def build_mapping(ams_mapping, use_ams=True):
     """Filament -> slot mapping in the form Bambu Studio sends it (P1 firmware 01.10+ reads ams_mapping2).
     Slots: 0-15 = AMS unit*4 + tray, 512+ = AMS HT (unit id 128+ times 4, as the status numbers it; a bare
     unit id 128-253 works too), 254/255 = external spool, -1 = unused. HT goes out as ams_id 128+, slot 0.
-    The external spool can be mixed with AMS slots: use_ams stays on, and the "external spool change assist"
-    flag (cfg bit 0) makes the printer pause and ask for the swap whenever the external filament comes up."""
+    The external spool can be mixed with AMS slots: use_ams stays on (as Orca sends it), external = -1 in
+    ams_mapping and ams_id 255 / slot 0 in ams_mapping2."""
     v0, v2, n_ams, n_ext = [], [], 0, 0
     for m in ams_mapping or []:
         try:
@@ -190,8 +190,9 @@ def build_mapping(ams_mapping, use_ams=True):
             v2.append({"ams_id": 255, "slot_id": 255})
     if not v0:                       # nothing chosen: old behavior
         return {"use_ams": bool(use_ams), "ams_mapping": [0] if use_ams else [], "ams_mapping2": [], "cfg": "0"}
-    assist = n_ext > 0 and (n_ams > 0 or n_ext > 1)
-    return {"use_ams": n_ams > 0, "ams_mapping": v0, "ams_mapping2": v2, "cfg": "1" if assist else "0"}
+    # cfg stays "0", as Orca/Studio send it on LAN (bit 2 = timelapse to internal storage, nothing else is
+    # documented). The external-spool swap prompt is the printer's own behavior on firmware 01.10+.
+    return {"use_ams": n_ams > 0, "ams_mapping": v0, "ams_mapping2": v2, "cfg": "0"}
 
 class BambuPrinter:
     def __init__(self, ip: str, serial: str, access_code: str, port: int = 8883):
@@ -425,6 +426,8 @@ class BambuPrinter:
             "subtask_name": title, "profile_id": "0", "project_id": "0", "subtask_id": "0", "task_id": "0",
         }}
         payload["print"].update(build_mapping(ams_mapping, use_ams))
+        log.info("start print: %s", json.dumps({k: payload["print"][k] for k in
+                 ("url", "param", "use_ams", "ams_mapping", "ams_mapping2", "cfg")}))
         if timelapse:   # the printer's own timelapse recorder is a separate switch; turn it on first
             self._publish({"camera": {"sequence_id": self._next_seq(), "command": "ipcam_timelapse",
                                       "control": "enable"}})
