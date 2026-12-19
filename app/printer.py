@@ -159,7 +159,8 @@ def _num(v):
 
 def build_mapping(ams_mapping, use_ams=True):
     """Filament -> slot mapping in the form Bambu Studio sends it (P1 firmware 01.10+ reads ams_mapping2).
-    Slots: 0-15 = AMS unit*4 + tray, 128+ = AMS HT unit, 254/255 = external spool, -1 = unused.
+    Slots: 0-15 = AMS unit*4 + tray, 512+ = AMS HT (unit id 128+ times 4, as the status numbers it; a bare
+    unit id 128-253 works too), 254/255 = external spool, -1 = unused. HT goes out as ams_id 128+, slot 0.
     The external spool can be mixed with AMS slots: use_ams stays on, and the "external spool change assist"
     flag (cfg bit 0) makes the printer pause and ask for the swap whenever the external filament comes up."""
     v0, v2, n_ams, n_ext = [], [], 0, 0
@@ -172,7 +173,11 @@ def build_mapping(ams_mapping, use_ams=True):
             n_ext += 1
             v0.append(-1)
             v2.append({"ams_id": 255, "slot_id": 0})
-        elif m >= 128:
+        elif m >= 512 and m % 4 == 0:   # AMS HT as PrintView numbers it (unit id 128+ times 4, one tray)
+            n_ams += 1
+            v0.append(m // 4)
+            v2.append({"ams_id": m // 4, "slot_id": 0})
+        elif 128 <= m < 254:            # AMS HT by unit id
             n_ams += 1
             v0.append(m)
             v2.append({"ams_id": m, "slot_id": 0})
