@@ -1631,15 +1631,43 @@ def _sd_path_ok(path, prefix):
     return path.startswith(prefix) and ".." not in path
 
 
+_sdthumb_busy = set()
+_sdthumb_pool = None   # one background thread, so thumbnail fetches never crowd out other work
+
+
 async def api_timelapse_thumb(request):
+    """Thumbnail of a timelapse on the printer's SD card. Reading it from the printer over FTP can take many
+    seconds each, and the phone app waited on them before it would start a video download. So answer at once:
+    from the Pi's copy if there is one, otherwise 404 now and fetch it in the background for next time."""
+    import hashlib as _h
     path = request.query.get("path", "")
     if not _sd_path_ok(path, "/timelapse/"):
         raise web.HTTPBadRequest()
-    try:
-        data = await _run(request.app["sd"].read_small, path)
-    except Exception as e:  # noqa: BLE001
-        return _sd_error(e)
-    return web.Response(body=data, content_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
+    d = os.path.join(env("DATA_DIR", "/data"), "sdthumbs")
+    f = os.path.join(d, _h.sha1(path.encode()).hexdigest() + ".jpg")
+    if os.path.exists(f):
+        return web.FileResponse(f, headers={"Content-Type": "image/jpeg", "Cache-Control": "max-age=86400"})
+    if path not in _sdthumb_busy and len(_sdthumb_busy) < 50:
+        _sdthumb_busy.add(path)
+        sdc = request.app["sd"]
+
+        def fetch():
+            try:
+                data = sdc.read_small(path)
+                os.makedirs(d, exist_ok=True)
+                with open(f + ".tmp", "wb") as fh:
+                    fh.write(data)
+                os.replace(f + ".tmp", f)
+            except Exception:  # noqa: BLE001
+                pass
+            finally:
+                _sdthumb_busy.discard(path)
+        global _sdthumb_pool
+        if _sdthumb_pool is None:
+            from concurrent.futures import ThreadPoolExecutor
+            _sdthumb_pool = ThreadPoolExecutor(max_workers=1)
+        _sdthumb_pool.submit(fetch)
+    return web.Response(status=404, text="not ready", headers={"Cache-Control": "no-store"})
 
 
 async def api_timelapse_download(request):
