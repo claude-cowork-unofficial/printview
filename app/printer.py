@@ -377,11 +377,12 @@ class BambuPrinter:
         return self.gcode("M18")
 
     def ams_load(self, tray: int) -> bool:
-        tray = int(tray)
-        if not (0 <= tray <= 15 or tray == 254):
-            raise ValueError("tray must be 0-15 (AMS) or 254 (external spool)")
-        return self._publish({"print": {"sequence_id": self._next_seq(), "command": "ams_change_filament",
-                                        "target": tray, "curr_temp": 220, "tar_temp": 220}})
+        target, ams_id, slot_id = self._slot_ids(tray)
+        cmd = {"sequence_id": self._next_seq(), "command": "ams_change_filament",
+               "target": target, "curr_temp": 220, "tar_temp": 220}
+        if target != 254:                     # AMS and AMS HT: the fields Bambu Studio sends
+            cmd.update({"ams_id": ams_id, "slot_id": slot_id})
+        return self._publish({"print": cmd})
 
     def ams_unload(self) -> bool:
         return self._publish({"print": {"sequence_id": self._next_seq(), "command": "ams_change_filament",
@@ -442,13 +443,9 @@ class BambuPrinter:
                                         "obj_list": ids, "timestamp": int(time.time())}})
 
     def ams_setting(self, slot: int, tray_type: str, color: str, tmin: int, tmax: int, info_idx: str = "") -> bool:
-        slot = int(slot)
-        if slot == 254:
+        target, ams_id, tray_id = self._slot_ids(slot)
+        if target == 254:
             ams_id, tray_id = 255, 254       # external spool
-        elif 0 <= slot <= 15:
-            ams_id, tray_id = slot // 4, slot % 4
-        else:
-            raise ValueError("bad slot")
         color = (color or "").lstrip("#").upper()
         if not re.fullmatch(r"[0-9A-F]{6}", color):
             raise ValueError("color must be RRGGBB")
@@ -462,9 +459,9 @@ class BambuPrinter:
                                         "setting_id": ""}})
 
     def ams_read_rfid(self, slot: int) -> bool:
-        slot = int(slot)
+        _target, ams_id, slot_id = self._slot_ids(slot)
         return self._publish({"print": {"sequence_id": self._next_seq(), "command": "ams_get_rfid",
-                                        "ams_id": slot // 4, "slot_id": slot % 4}})
+                                        "ams_id": ams_id, "slot_id": slot_id}})
 
     def ams_dry(self, unit: int, on: bool, filament: str = "PLA", temp: int = 55, hours: float = 4,
                 rotate: bool = True) -> bool:
@@ -540,6 +537,8 @@ class BambuPrinter:
             return 254, 255, 0                 # external spool
         if 0 <= slot <= 15:
             return slot, slot // 4, slot % 4
+        if slot % 4 == 0 and 128 <= slot // 4 < 254:   # AMS HT: PrintView numbers its one tray unit_id*4
+            return slot // 4, slot // 4, 0
         raise ValueError("bad slot")
 
     def _tray(self, slot: int) -> dict:
