@@ -26,6 +26,8 @@ from .camera import BambuCamera
 from .dataset import Dataset
 from .detector import DetectionLoop
 from .printer import BambuPrinter
+from . import printer_fixes
+printer_fixes.apply()   # printer.py on the Pi is kept as is; the fixed commands are applied from here
 from . import sdcard as sd
 from . import gcode3d
 from .devinfo import DevInfo

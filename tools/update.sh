@@ -8,18 +8,6 @@ curl -fsSL https://github.com/claude-cowork-unofficial/printview/archive/refs/he
 S="$T/printview-main"
 echo "== Copying files"
 for f in "$S"/app/*.py; do b=$(basename "$f"); [ "$b" = printer.py ] && continue; cp "$f" "$APP_DIR/app/$b"; done
-# printer.py on the Pi has local changes that are not on GitHub, so it used to be skipped completely,
-# which meant printer fixes never arrived. Now GitHub's changes are merged into the Pi's copy
-# (3-way merge from the last shared version); the Pi's copy is backed up and kept if anything conflicts.
-P="$APP_DIR/app/printer.py"
-cp "$P" "$P.bak-$(date +%Y%m%d-%H%M%S)"
-curl -fsSL https://raw.githubusercontent.com/claude-cowork-unofficial/printview/44d9c57/app/printer.py -o "$T/printer.base.py"
-cp "$P" "$T/printer.mine.py"
-if git merge-file -q "$T/printer.mine.py" "$T/printer.base.py" "$S/app/printer.py" && python3 -m py_compile "$T/printer.mine.py"; then
-  cp "$T/printer.mine.py" "$P"; echo "== printer.py updated (your Pi changes kept)"
-else
-  echo "== printer.py NOT updated: GitHub changes clash with this Pi's own changes. Old copy kept, send this screen to Claude."
-fi
 cp -r "$S"/app/static "$APP_DIR/app/" 2>/dev/null || true
 cp "$S"/camview/camview.py "$S"/camview/page.html "$S"/camview/second-slice.html "$S"/camview/slicer_bridge.js "$S"/camview/slicer_early.js "$CAM_DIR/"
 mkdir -p "$HOME/pvadmin" && cp "$S"/pvadmin/*.py "$HOME/pvadmin/"
