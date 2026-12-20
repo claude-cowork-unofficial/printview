@@ -1,7 +1,7 @@
 # Slice on Pi: the slicer page's Orca engine, run on the Pi for phones.
 # Fenced in so it can never starve PrintView or the bed relay controller, even mid-print:
 #   - at most 4 GB of the Pi's 8 GB (if a slice needs more, only this container is stopped, then it restarts),
-#     and a slice only starts when the Pi has 4.5 GB free, so PrintView always keeps plenty
+#     and a slice only starts when the Pi has 2 GB free; if memory runs short, the slicer is stopped first, never PrintView
 #   - at most 2 of the Pi's 4 CPU cores, at the lowest CPU priority
 #   - listens on 127.0.0.1 only; the website passes requests through after its code check
 services:

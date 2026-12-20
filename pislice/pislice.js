@@ -51,7 +51,7 @@ function finish(job, ok, extra) {
 function freeMB() {
   try { return +fs.readFileSync("/proc/meminfo", "utf8").match(/MemAvailable:\s+(\d+)/)[1] / 1024; } catch (e) { return 1e9; }
 }
-const NEED_MB = +(process.env.PISLICE_NEED_MB || 4500);   // room for the 4 GB cap plus a margin for PrintView
+const NEED_MB = +(process.env.PISLICE_NEED_MB || 2000);   // start with 2 GB free; the container cap and OOM priority keep PrintView safe
 
 function next() {
   if (running || !queue.length) return;
