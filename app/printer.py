@@ -28,13 +28,19 @@ def _merge(dst: dict, src: dict):
         if isinstance(v, dict) and isinstance(dst.get(k), dict):
             _merge(dst[k], v)
         elif k == "ams" and isinstance(v, list) and isinstance(dst.get(k), list):
-            # list of AMS units: merge by id
+            # list of AMS units: merge by id. Like Bambu Studio, a unit missing from the list is gone
+            # (unplugged), so it is dropped instead of staying on screen forever.
             by_id = {u.get("id"): u for u in dst[k] if isinstance(u, dict)}
+            out = []
             for u in v:
-                if isinstance(u, dict) and u.get("id") in by_id:
+                if not isinstance(u, dict):
+                    continue
+                if u.get("id") in by_id:
                     _merge_unit(by_id[u["id"]], u)
+                    out.append(by_id[u["id"]])
                 else:
-                    dst[k].append(u)
+                    out.append(u)
+            dst[k] = out
         else:
             dst[k] = v
 
