@@ -519,7 +519,9 @@ _export = {"state": "idle", "pct": 0, "msg": "", "count": 0}
 
 
 def _export_path(app):
-    return os.path.join(app["timelapse"].root, "All_timelapses.mp4")
+    d = os.path.join(os.path.dirname(app["timelapse"].root), "tl_export")
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, "All_timelapses.mp4")
 
 
 async def api_tl_export_start(request):
@@ -532,7 +534,7 @@ async def api_tl_export_start(request):
     vids = []
     for name in sorted(os.listdir(root)):
         v = os.path.join(root, name, "timelapse.mp4")
-        if os.path.isdir(os.path.join(root, name)) and os.path.exists(v) and os.path.getsize(v) > 0:
+        if not name.startswith(".") and os.path.exists(v) and os.path.getsize(v) > 0:
             vids.append(v)
     if not vids:
         return web.json_response({"ok": False, "error": "No finished timelapses yet"}, status=400)
@@ -542,60 +544,111 @@ async def api_tl_export_start(request):
 
 
 def _probe(v):
+    """(format key, duration). The key holds everything that must match for a stream-copy join."""
     import subprocess
     try:
         r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                            "stream=codec_name,width,height,pix_fmt:format=duration", "-of", "json", v],
-                           capture_output=True, text=True, timeout=60)
+                            "stream=codec_name,profile,width,height,pix_fmt,r_frame_rate,time_base:format=duration",
+                            "-of", "json", v], capture_output=True, text=True, timeout=60)
         j = json.loads(r.stdout or "{}")
         st = (j.get("streams") or [{}])[0]
-        return (st.get("codec_name"), st.get("width"), st.get("height"), st.get("pix_fmt")), \
-            float((j.get("format") or {}).get("duration") or 0)
+        if not st.get("width"):
+            return None, 0.0
+        key = (st.get("codec_name"), st.get("profile"), st.get("width"), st.get("height"), st.get("pix_fmt"),
+               st.get("r_frame_rate"), st.get("time_base"))
+        return key, float((j.get("format") or {}).get("duration") or 0)
     except Exception:  # noqa: BLE001
         return None, 0.0
 
 
-def _export_run(out, vids):
+def _ffmpeg(cmd, done_s, part_s, total_s):
+    """Run ffmpeg with -progress on stdout, update the export percentage, return stderr tail on failure."""
     import subprocess
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    for line in p.stdout:
+        if line.startswith("out_time_us="):
+            try:
+                t = min(part_s, int(line.split("=")[1]) / 1e6)
+                _export["pct"] = min(99, int((done_s + t) / total_s * 100))
+            except ValueError:
+                pass
+    err = p.stderr.read()
+    return None if p.wait() == 0 else ((err or "ffmpeg failed").strip().splitlines() or ["ffmpeg failed"])[-1][:200]
+
+
+def _export_run(out, vids):
+    """Videos already in the most common format are copied untouched. Any that differ (older render settings,
+    imported videos) are converted one at a time to exactly that format (cached), then everything is joined with
+    a stream copy. One video at a time keeps memory low on the Pi; a video that can't be read is skipped."""
+    import shutil
     import tempfile
+    from collections import Counter
     tmp = out + ".part.mp4"
-    lst = None
+    work = tempfile.mkdtemp(prefix="tlexport_", dir=os.path.dirname(out))
+    cache = os.path.join(os.path.dirname(out), ".export_cache")
+    os.makedirs(cache, exist_ok=True)
     try:
-        info = [_probe(v) for v in vids]
-        total = sum(d for _k, d in info) or 1.0
-        same = len({k for k, _d in info}) == 1 and info[0][0] is not None
-        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as fh:
-            for v in vids:
+        info = [(v,) + _probe(v) for v in vids]
+        skipped = [v for v, k, _d in info if k is None]
+        info = [x for x in info if x[1] is not None]
+        if not info:
+            raise RuntimeError("None of the timelapse videos could be read")
+        ref = Counter(k for _v, k, _d in info).most_common(1)[0][0]
+        _c, _prof, w, h, pix, rate, tb = ref
+        timescale = str(int(tb.split("/")[1])) if tb and "/" in tb else "15360"
+        conv = [x for x in info if x[1] != ref]
+        total = sum(d for _v, k, d in conv) + sum(d for _v, k, d in info) * 0.05 or 1.0
+        done = 0.0
+        parts = []
+        for i, (v, k, d) in enumerate(info):
+            if k == ref:
+                parts.append(v)
+                continue
+            st = os.stat(v)
+            name = "%d_%d_%s.mp4" % (int(st.st_mtime), st.st_size, os.path.basename(os.path.dirname(v)))
+            c = os.path.join(cache, name)
+            if not os.path.exists(c):
+                _export["msg"] = "Converting %d of %d older videos to match" % (conv.index((v, k, d)) + 1, len(conv))
+                cpart = c + ".part.mp4"
+                vf = (f"fps={rate},scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos,"
+                      f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format={pix}")
+                err = _ffmpeg(["nice", "-n", "19", "ffmpeg", "-y", "-loglevel", "error", "-i", v, "-an", "-vf", vf,
+                               "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", pix,
+                               "-video_track_timescale", timescale, "-threads", "2",
+                               "-progress", "pipe:1", "-nostats", cpart], done, d, total)
+                if err:
+                    skipped.append(v)
+                    try:
+                        os.remove(cpart)
+                    except OSError:
+                        pass
+                    done += d
+                    continue
+                os.replace(cpart, c)
+            parts.append(c)
+            done += d
+        _export["msg"] = "Joining %d videos" % len(parts)
+        lst = os.path.join(work, "list.txt")
+        with open(lst, "w") as fh:
+            for v in parts:
                 fh.write("file '%s'\n" % v.replace("'", "'\\''"))
-            lst = fh.name
-        if same:
-            cmd = ["nice", "-n", "19", "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst,
-                   "-c", "copy", "-movflags", "+faststart", "-progress", "pipe:1", tmp]
-        else:   # different sizes/codecs: scale all to the first one's size and re-encode at high quality
-            k0 = info[0][0] or (None, 1920, 1080, None)
-            w, h = k0[1] or 1920, k0[2] or 1080
-            inputs, parts = [], []
-            for i, v in enumerate(vids):
-                inputs += ["-i", v]
-                parts.append(f"[{i}:v]scale={w}:{h}:force_original_aspect_ratio=decrease,"
-                             f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v{i}]")
-            fc = ";".join(parts) + ";" + "".join(f"[v{i}]" for i in range(len(vids))) + \
-                f"concat=n={len(vids)}:v=1:a=0[out]"
-            cmd = ["nice", "-n", "19", "ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", fc,
-                   "-map", "[out]", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
-                   "-movflags", "+faststart", "-progress", "pipe:1", tmp]
-        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        for line in p.stdout:
-            if line.startswith("out_time_us="):
-                try:
-                    _export["pct"] = min(99, int(int(line.split("=")[1]) / 1e6 / total * 100))
-                except ValueError:
-                    pass
-        err = p.stderr.read()
-        if p.wait() != 0 or not os.path.exists(tmp):
-            raise RuntimeError((err or "ffmpeg failed").strip()[-200:])
+        err = _ffmpeg(["nice", "-n", "19", "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
+                       "-i", lst, "-map", "0:v", "-c", "copy", "-movflags", "+faststart",
+                       "-progress", "pipe:1", "-nostats", tmp], done, total - done, total)
+        if err or not os.path.exists(tmp):
+            raise RuntimeError(err or "join failed")
         os.replace(tmp, out)
-        _export.update(state="done", pct=100, msg="Ready", bytes=os.path.getsize(out), made=int(time.time()))
+        # drop cached conversions of videos that no longer exist
+        keep = {os.path.basename(p) for p in parts}
+        for n in os.listdir(cache):
+            if n not in keep:
+                try:
+                    os.remove(os.path.join(cache, n))
+                except OSError:
+                    pass
+        _export.update(state="done", pct=100, count=len(parts), skipped=len(skipped),
+                       msg="Ready" + (" (%d unreadable video(s) left out)" % len(skipped) if skipped else ""),
+                       bytes=os.path.getsize(out), made=int(time.time()))
     except Exception as e:  # noqa: BLE001
         _export.update(state="error", msg=str(e)[:200])
         try:
@@ -603,11 +656,7 @@ def _export_run(out, vids):
         except OSError:
             pass
     finally:
-        if lst:
-            try:
-                os.remove(lst)
-            except OSError:
-                pass
+        shutil.rmtree(work, ignore_errors=True)
 
 
 async def api_tl_export_status(request):
