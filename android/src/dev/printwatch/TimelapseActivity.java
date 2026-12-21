@@ -162,7 +162,7 @@ public class TimelapseActivity extends Base {
             public void run(JSONObject v, String e) {
                 if (e != null || v == null || !v.optBoolean("ok", true)) {
                     try { pd.dismiss(); } catch (Exception ignored) { }
-                    toast(v != null && v.has("error") ? v.optString("error") : "Export failed: " + e);
+                    toast(v != null && v.has("error") ? v.optString("error") : e);
                     return;
                 }
                 pollExport(pd);

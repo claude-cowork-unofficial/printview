@@ -107,8 +107,12 @@ abstract class Base extends Activity {
                 JSONObject j = null; String err = null;
                 try {
                     Api.Resp r = Api.post(Base.this, path, json);
-                    j = new JSONObject(r.text());
-                    if (!j.optBoolean("ok", r.code == 200)) err = j.optString("error", "HTTP " + r.code);
+                    try { j = new JSONObject(r.text()); }
+                    catch (Exception notJson) {
+                        err = (r.code == 404 || r.code == 405) ? "The Pi doesn't have this feature yet. Run the PrintView update on the Pi."
+                                                               : "PrintWatch answered HTTP " + r.code;
+                    }
+                    if (j != null && !j.optBoolean("ok", r.code == 200)) err = j.optString("error", "HTTP " + r.code);
                 } catch (Exception e) { err = "Can't reach PrintWatch"; }
                 final JSONObject fj = j; final String fe = err;
                 ui.post(new Runnable() { public void run() { if (!isFinishing()) done.run(fj, fe); } });
