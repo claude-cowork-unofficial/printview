@@ -144,6 +144,9 @@ def build_app():
     app.router.add_get("/api/timelapse", api_tl_list)
     app.router.add_post("/api/timelapse/{tid}/render", api_tl_render)
     app.router.add_get("/api/timelapse/{tid}/timelapse.mp4", api_tl_video)
+    app.router.add_post("/api/timelapse/export", api_tl_export_start)
+    app.router.add_get("/api/timelapse/export", api_tl_export_status)
+    app.router.add_get("/api/timelapse/export.mp4", api_tl_export_file)
     app.router.add_get("/api/timelapse/{tid}/thumb.jpg", api_tl_thumb)
     app.router.add_get("/lan/tl/{tid}/{tok}", lan_tl_page)
     app.router.add_post("/api/timelapse/import", api_tl_import)
@@ -509,6 +512,118 @@ async def api_tl_thumb(request):
     if not p:
         raise web.HTTPNotFound()
     return web.FileResponse(p, headers={"Cache-Control": "max-age=3600"})
+
+
+# ------------------------------------------------------------ export: all timelapses in one video
+_export = {"state": "idle", "pct": 0, "msg": "", "count": 0}
+
+
+def _export_path(app):
+    return os.path.join(app["timelapse"].root, "All_timelapses.mp4")
+
+
+async def api_tl_export_start(request):
+    """Join every full-quality timelapse (oldest first) into one video. Stream copy, so no quality is lost;
+    if the videos don't match (size or codec), they are re-encoded at high quality instead."""
+    app = request.app
+    if _export["state"] == "running":
+        return web.json_response(dict(_export, ok=True))
+    root = app["timelapse"].root
+    vids = []
+    for name in sorted(os.listdir(root)):
+        v = os.path.join(root, name, "timelapse.mp4")
+        if os.path.isdir(os.path.join(root, name)) and os.path.exists(v) and os.path.getsize(v) > 0:
+            vids.append(v)
+    if not vids:
+        return web.json_response({"ok": False, "error": "No finished timelapses yet"}, status=400)
+    _export.update(state="running", pct=0, msg="Joining %d timelapses" % len(vids), count=len(vids))
+    asyncio.get_running_loop().run_in_executor(None, _export_run, _export_path(app), vids)
+    return web.json_response(dict(_export, ok=True))
+
+
+def _probe(v):
+    import subprocess
+    try:
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=codec_name,width,height,pix_fmt:format=duration", "-of", "json", v],
+                           capture_output=True, text=True, timeout=60)
+        j = json.loads(r.stdout or "{}")
+        st = (j.get("streams") or [{}])[0]
+        return (st.get("codec_name"), st.get("width"), st.get("height"), st.get("pix_fmt")), \
+            float((j.get("format") or {}).get("duration") or 0)
+    except Exception:  # noqa: BLE001
+        return None, 0.0
+
+
+def _export_run(out, vids):
+    import subprocess
+    import tempfile
+    tmp = out + ".part.mp4"
+    lst = None
+    try:
+        info = [_probe(v) for v in vids]
+        total = sum(d for _k, d in info) or 1.0
+        same = len({k for k, _d in info}) == 1 and info[0][0] is not None
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as fh:
+            for v in vids:
+                fh.write("file '%s'\n" % v.replace("'", "'\\''"))
+            lst = fh.name
+        if same:
+            cmd = ["nice", "-n", "19", "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst,
+                   "-c", "copy", "-movflags", "+faststart", "-progress", "pipe:1", tmp]
+        else:   # different sizes/codecs: scale all to the first one's size and re-encode at high quality
+            k0 = info[0][0] or (None, 1920, 1080, None)
+            w, h = k0[1] or 1920, k0[2] or 1080
+            inputs, parts = [], []
+            for i, v in enumerate(vids):
+                inputs += ["-i", v]
+                parts.append(f"[{i}:v]scale={w}:{h}:force_original_aspect_ratio=decrease,"
+                             f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[v{i}]")
+            fc = ";".join(parts) + ";" + "".join(f"[v{i}]" for i in range(len(vids))) + \
+                f"concat=n={len(vids)}:v=1:a=0[out]"
+            cmd = ["nice", "-n", "19", "ffmpeg", "-y", "-loglevel", "error", *inputs, "-filter_complex", fc,
+                   "-map", "[out]", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p",
+                   "-movflags", "+faststart", "-progress", "pipe:1", tmp]
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        for line in p.stdout:
+            if line.startswith("out_time_us="):
+                try:
+                    _export["pct"] = min(99, int(int(line.split("=")[1]) / 1e6 / total * 100))
+                except ValueError:
+                    pass
+        err = p.stderr.read()
+        if p.wait() != 0 or not os.path.exists(tmp):
+            raise RuntimeError((err or "ffmpeg failed").strip()[-200:])
+        os.replace(tmp, out)
+        _export.update(state="done", pct=100, msg="Ready", bytes=os.path.getsize(out), made=int(time.time()))
+    except Exception as e:  # noqa: BLE001
+        _export.update(state="error", msg=str(e)[:200])
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+    finally:
+        if lst:
+            try:
+                os.remove(lst)
+            except OSError:
+                pass
+
+
+async def api_tl_export_status(request):
+    out = _export_path(request.app)
+    st = dict(_export)
+    if st["state"] != "running" and os.path.exists(out):
+        st.update(ready=True, bytes=os.path.getsize(out), made=int(os.path.getmtime(out)))
+    return web.json_response(st)
+
+
+async def api_tl_export_file(request):
+    out = _export_path(request.app)
+    if not os.path.exists(out):
+        raise web.HTTPNotFound()
+    return web.FileResponse(out, headers={"Content-Type": "video/mp4",
+                                          "Content-Disposition": 'attachment; filename="All_timelapses.mp4"'})
 
 
 async def api_tl_video(request):

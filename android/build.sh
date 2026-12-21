@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# App id is dev.printview (since 2.31): the old dev.printwatch builds were signed with a key that no longer exists.
+# App id is dev.printview.app (since 2.35). Older ids (dev.printwatch, dev.printview) were signed with keys that are lost.
+# KEEP printview.keystore (password: printview). Every update must be signed with it.
 # Builds PrintWatch.apk with the plain Android build tools (no Gradle, no Google downloads).
 # Debian/Ubuntu: sudo apt install aapt apksigner zipalign dalvik-exchange android-sdk-platform-23 default-jdk
 set -euo pipefail
@@ -19,16 +20,16 @@ javac -nowarn -Xlint:-options -source 8 -target 8 -encoding UTF-8 -bootclasspath
       -d "$OUT/obj" $(find src "$OUT/gen" -name '*.java')
 dalvik-exchange --dex --output="$OUT/classes.dex" "$OUT/obj"
 [[ -f pairing.local ]] && cp pairing.local "$OUT/assets/pairing.txt"   # private builds only, never committed
-aapt package -f -M AndroidManifest.xml -S res -A "$OUT/assets" -I "$JAR" --rename-manifest-package dev.printview -F "$OUT/unsigned.apk"
+aapt package -f -M AndroidManifest.xml -S res -A "$OUT/assets" -I "$JAR" --rename-manifest-package dev.printview.app -F "$OUT/unsigned.apk"
 (cd "$OUT" && aapt add unsigned.apk classes.dex)
 zipalign -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
 # Your own signing key. Keep printwatch.keystore: updates must be signed with the same key.
-if [[ ! -f printwatch.keystore ]]; then
-  keytool -genkeypair -keystore printwatch.keystore -storepass printwatch -keypass printwatch \
-          -alias printwatch -keyalg RSA -keysize 3072 -validity 18250 -dname "CN=PrintWatch"
+if [[ ! -f printview.keystore ]]; then
+  keytool -genkeypair -keystore printview.keystore -storetype pkcs12 -storepass printview -keypass printview \
+          -alias printview -keyalg RSA -keysize 3072 -validity 18250 -dname "CN=PrintView"
 fi
-apksigner sign --ks printwatch.keystore --ks-pass pass:printwatch --ks-key-alias printwatch \
+apksigner sign --ks printview.keystore --ks-pass pass:printview --ks-key-alias printview \
                --out PrintWatch.apk "$OUT/aligned.apk"
 apksigner verify --print-certs PrintWatch.apk | head -3
 ls -la PrintWatch.apk

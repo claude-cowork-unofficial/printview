@@ -30,6 +30,11 @@ public class TimelapseActivity extends Base {
         refresh.setMinHeight(Ui.dp(this, 44));
         refresh.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { load(true); } });
         p.addView(refresh);
+        Button all = Ui.button(this, "Export all into one video", Ui.SURFACE2, Ui.TEXT, Ui.LINE);
+        all.setTextSize(14);
+        all.setMinHeight(Ui.dp(this, 44));
+        all.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { exportAll(); } });
+        p.addView(all);
         p.addView(Ui.heading(this, "Made by the Pi (per layer)"));
         piStatus = note(p, "Loading...");
         piList = new LinearLayout(this);
@@ -141,6 +146,57 @@ public class TimelapseActivity extends Base {
             }
         });
         return r;
+    }
+
+    /** The Pi joins every full-quality timelapse, oldest first, into one video; then it downloads and opens
+     *  the share sheet so it can be saved or sent. */
+    private void exportAll() {
+        final android.app.ProgressDialog pd = new android.app.ProgressDialog(this, android.R.style.Theme_Material_Dialog_Alert);
+        pd.setTitle("Making one video");
+        pd.setMessage("The Pi is joining all your timelapses at full quality...");
+        pd.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);
+        pd.setMax(100);
+        pd.setCancelable(true);
+        pd.show();
+        post("/api/timelapse/export", "{}", new Done<JSONObject>() {
+            public void run(JSONObject v, String e) {
+                if (e != null || v == null || !v.optBoolean("ok", true)) {
+                    try { pd.dismiss(); } catch (Exception ignored) { }
+                    toast(v != null && v.has("error") ? v.optString("error") : "Export failed: " + e);
+                    return;
+                }
+                pollExport(pd);
+            }
+        });
+    }
+
+    private void pollExport(final android.app.ProgressDialog pd) {
+        if (!pd.isShowing()) return;      // closed: the Pi keeps going; tap the button again later
+        getJson("/api/timelapse/export", new Done<JSONObject>() {
+            public void run(JSONObject v, String e) {
+                if (!pd.isShowing()) return;
+                if (v != null && "error".equals(v.optString("state"))) {
+                    try { pd.dismiss(); } catch (Exception ignored) { }
+                    toast("Export failed: " + v.optString("msg"));
+                    return;
+                }
+                if (v != null && v.optBoolean("ready") && !"running".equals(v.optString("state"))) {
+                    try { pd.dismiss(); } catch (Exception ignored) { }
+                    try {
+                        JSONObject t = new JSONObject();
+                        t.put("name", "All_timelapses.mp4");
+                        t.put("size", v.optLong("bytes"));
+                        t.put("url", "/api/timelapse/export.mp4");
+                        java.io.File old = new java.io.File(VideoProvider.dir(TimelapseActivity.this), "All_timelapses.mp4");
+                        if (old.exists() && old.length() != v.optLong("bytes")) old.delete();
+                        fetch(t, true);
+                    } catch (Exception ex) { toast(ex.getMessage()); }
+                    return;
+                }
+                if (v != null) pd.setProgress(v.optInt("pct"));
+                ui.postDelayed(new Runnable() { public void run() { pollExport(pd); } }, 1500);
+            }
+        });
     }
 
     /** Download inside the app (works at home and away), then play or share it. */

@@ -1758,12 +1758,26 @@ VIEWS.job = {
 // ---------- Timelapses
 VIEWS.timelapses = {
   build(el) {
-    el.innerHTML = `<div class="card"><div class="row"><div class="h grow" style="margin:0">Made by the Pi (per layer)</div></div>
+    el.innerHTML = `<div class="card"><div class="row"><div class="h grow" style="margin:0">Made by the Pi (per layer)</div><button class="btn sm nav" id="tAll" title="Join every timelapse, oldest first, into one full-quality video">Export all into one video</button></div>
+      <div id="tAllSt" class="fa sm" style="margin-top:6px"></div>
       <div class="list" id="tPi" style="margin-top:10px"><div class="mu">Loading...</div></div></div>
       <div class="card"><div class="row"><div class="h grow" style="margin:0">From the printer's SD card</div><button class="btn sm nav" id="tRef">Refresh</button></div>
       <div class="list" id="tList" style="margin-top:10px"><div class="mu">Loading...</div></div></div>`;
     $("#tRef").onclick = () => this.load(true);
+    $("#tAll").onclick = async () => { try { await api("/api/timelapse/export", {}); this.pollAll(); } catch (e) { toast(e.message); } };
+    this.pollAll(true);
     this.load(false);
+  },
+  async pollAll(quiet) {
+    clearTimeout(this.allT);
+    const st = $("#tAllSt"); if (!st) return;
+    try {
+      const j = await api("/api/timelapse/export");
+      if (j.state === "running") { st.innerHTML = `Joining ${j.count} timelapses... ${j.pct}%`; this.allT = setTimeout(() => this.pollAll(), 1500); return; }
+      if (j.state === "error") { st.innerHTML = `<span style="color:var(--bad)">Export failed: ${esc(j.msg)}</span>`; return; }
+      st.innerHTML = j.ready ? `All timelapses in one video (${(j.bytes / 1e6).toFixed(0)} MB, made ${new Date(j.made * 1000).toLocaleString()}): <a href="${BASE}/api/timelapse/export.mp4" download="All_timelapses.mp4">Download</a>` : "";
+      if (j.ready && !quiet && j.state === "done") toast("One big video is ready");
+    } catch (e) { if (!quiet) st.textContent = e.message; }
   },
   async loadPi() {
     clearTimeout(this.piT);
