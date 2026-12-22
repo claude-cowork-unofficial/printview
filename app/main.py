@@ -45,6 +45,7 @@ from .trainer import Trainer
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("printwatch")
+log.info("printer command fixes applied (%s)", printer_fixes.VERSION)      # update.sh waits for this line
 
 STATIC = Path(__file__).parent / "static"
 

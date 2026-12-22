@@ -23,7 +23,7 @@ from . import printer as _p
 
 log = logging.getLogger("printer")
 START_GAP_S = 20                # the printer takes a few seconds to report that it left idle
-VERSION = "2026-12-22"        # update.sh looks for this in the log to prove the new code is running
+VERSION = "2026-12-22b"       # update.sh looks for this in the log to prove the new code is running
 
 
 def slot_ids(slot):
@@ -252,4 +252,4 @@ def apply():
     cls.ams_setting = _ams_setting
     cls.ams_read_rfid = _ams_read_rfid
     cls.start_print = _start_print
-    log.info("printer command fixes applied (%s)", VERSION)
+    # main.py logs VERSION once logging is set up (this runs at import, before that)
