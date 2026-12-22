@@ -101,7 +101,7 @@ class Spools:
             for t in self._trays():
                 rec = self.slots.get(str(t["slot"]))
                 row = {"slot": t["slot"], "unit": t.get("unit"), "tray": t.get("tray"), "type": t.get("type") or "",
-                       "color": t.get("color"), "empty": bool(t.get("empty")), "left_g": None, "full_g": None, "source": None}
+                       "color": t.get("color"), "empty": bool(t.get("empty")), "unset": bool(t.get("unset")), "left_g": None, "full_g": None, "source": None}
                 if not row["empty"]:
                     rem, weight = t.get("remain"), t.get("weight") or 1000
                     if rem is not None and rem >= 0 and t.get("rfid"):
@@ -116,7 +116,7 @@ class Spools:
         slot = int(slot)
         t = next((x for x in self._trays() if x["slot"] == slot), None)
         if not t or t.get("empty"):
-            raise ValueError("no spool in that slot")
+            raise ValueError("set the filament type of that slot first" if t and t.get("unset") else "no spool in that slot")
         grams = max(0.0, min(5000.0, float(grams)))
         with self._lock:
             self.slots[str(slot)] = {"grams": grams, "full": int(full or max(1000, grams)), "type": t.get("type"),
@@ -158,7 +158,7 @@ class Spools:
                     warn.append(f"the slot picked for {f.get('type') or 'a filament'} isn't connected")
             elif r["empty"]:
                 if f["slot"] != EXTERNAL:
-                    warn.append(f"{_where(r)} is empty")
+                    warn.append(f"{_where(r)} has a spool in it, but its filament type isn't set" if r["unset"] else f"{_where(r)} is empty")
             elif _base(f.get("type")) and _base(r["type"]) and _base(f["type"]) != _base(r["type"]):
                 warn.append(f"{_where(r)} has {r['type']}, this print needs {f['type']}")
         for slot, g in need.items():

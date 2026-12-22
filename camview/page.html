@@ -1242,7 +1242,7 @@ VIEWS.controls = {
     if ($("#cAmsInfo")) $("#cAmsInfo").textContent = units.map(u => `${amsName(u.unit)}: ${u.temp != null ? Math.round(u.temp) + "° · " : ""}${u.humidity_pct != null ? u.humidity_pct + "% RH" : u.humidity_level != null ? "humidity " + u.humidity_level + "/5" : ""}${u.drying ? " · drying, " + u.dry_min_left + " min left" : ""}`).join("   ");
     const trays = a.trays || [];
     if ($("#cSlots")) $("#cSlots").innerHTML = trays.length ? trays.map(t => `<button class="slot${t.active ? " on" : ""}${selSlot === t.slot ? " sel" : ""}" data-slot="${t.slot}">
-        <span class="dot" style="background:${t.color || "transparent"}"></span><div style="font-weight:600;margin-top:6px">${t.empty ? "Empty" : esc(t.type)}</div>
+        <span class="dot" style="background:${t.color || "transparent"}"></span><div style="font-weight:600;margin-top:6px">${t.unset ? "Not set" : t.empty ? "Empty" : esc(t.type)}</div>
         <div class="fa sm">${+t.unit >= 128 ? "HT" : t.unit}·${t.tray}${t.remain != null && t.remain >= 0 && !t.empty ? " · " + t.remain + "%" : ""}</div></button>`).join("")
       : '<div class="mu sm">No AMS found.</div>';
     if ($("#cSlots")) $("#cSlots").querySelectorAll("[data-slot]").forEach(b => b.onclick = () => { selSlot = +b.dataset.slot; slotActions(trays.find(t => t.slot === selSlot)); VIEWS.controls.update(status); });
@@ -1417,10 +1417,10 @@ VIEWS.ams = {
     this.sig = sig;
     const hum = u => u.humidity_pct != null ? u.humidity_pct + "%" : u.humidity_level != null ? u.humidity_level + " / 5" : "--";
     const humNote = u => u.humidity_pct != null ? (u.humidity_pct > 40 ? "Damp" : u.humidity_pct > 25 ? "OK" : "Dry") : u.humidity_level != null ? (u.humidity_level <= 2 ? "Damp" : u.humidity_level <= 3 ? "OK" : "Dry") : "";
-    const label = t => t.empty ? "Empty" : esc(t.name ? (t.name.toUpperCase().startsWith((t.type || "").toUpperCase()) ? t.name : t.type + ", " + t.name) : t.type);
-    const slotRow = t => `<div class="spool">${reel(t.color, t.remain, t.empty)}
+    const label = t => t.unset ? "Filament not set" : t.empty ? "Empty" : esc(t.name ? (t.name.toUpperCase().startsWith((t.type || "").toUpperCase()) ? t.name : t.type + ", " + t.name) : t.type);
+    const slotRow = t => `<div class="spool">${reel(t.color, t.remain, t.empty && !t.unset)}
       <div class="grow"><div style="font-weight:600">${label(t)}${t.active ? ' <span class="chip" style="color:var(--ac);margin-left:4px">In use</span>' : ""}</div>
-        <div class="mu sm">Slot ${t.tray}${t.remain != null && t.remain >= 0 && !t.empty ? `, <span style="${t.remain < 15 ? "color:var(--bad);font-weight:600" : ""}">${t.remain}% left</span>` : ""}</div></div>
+        <div class="mu sm">Slot ${t.tray}${t.unset ? ", spool is in" : ""}${t.remain != null && t.remain >= 0 && !t.empty ? `, <span style="${t.remain < 15 ? "color:var(--bad);font-weight:600" : ""}">${t.remain}% left</span>` : ""}</div></div>
       <div class="acts"><button class="btn sm" data-aload="${t.slot}" ${t.empty || t.active ? "disabled" : ""}>Load</button><button class="btn sm" data-aedit="${t.slot}">Edit</button><button class="btn sm num" data-apa="${t.slot}" title="Pressure advance (K value)">K${t.k != null && t.k >= 0 && !t.empty ? " " + t.k.toFixed(3) : ""}</button><button class="btn sm" data-arfid="${t.slot}" title="Read the spool's RFID tag again">RFID</button></div></div>`;
     let html = units.map(u => `<div class="card">
         <div class="row"><div style="font-weight:650;font-size:17px" class="grow">${amsName(u.unit)}</div>
@@ -1567,7 +1567,7 @@ VIEWS.print = {
           if (bestSlot == null) { const any = trays.find(t => !t.empty); bestSlot = any ? any.slot : 254; }
           return bestSlot;
         };
-        const opts = trays.map(t => `<option value="${t.slot}">${amsName(t.unit)}·${t.tray}  ${esc(t.empty ? "empty" : t.type)}</option>`).join("") + `<option value="254">External spool${ext && ext.type ? " " + esc(ext.type) : ""}</option>`;
+        const opts = trays.map(t => `<option value="${t.slot}">${amsName(t.unit)}·${t.tray}  ${esc(t.unset ? "not set" : t.empty ? "empty" : t.type)}</option>`).join("") + `<option value="254">External spool${ext && ext.type ? " " + esc(ext.type) : ""}</option>`;
         box.innerHTML = `<div class="card"><div class="row" style="align-items:flex-start;gap:14px">
             <img src="${BASE}/api/files/plate.png?path=${encodeURIComponent(f.path)}&plate=${plate.index}" style="width:120px;height:120px;border-radius:14px;background:var(--s2);object-fit:contain">
             <div class="grow" style="min-width:0"><div style="font-weight:650;font-size:17px;overflow-wrap:anywhere">${esc(f.title)}</div>

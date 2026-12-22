@@ -843,10 +843,10 @@ public class ControlsActivity extends Activity {
                     t.optBoolean("active") ? Ui.ACCENT : 0, 10));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.topMargin = Ui.dp(c, 8);
-            r.addView(Ui.reel(c, t.optString("color"), t.isNull("remain") ? -1 : t.optInt("remain"), t.optBoolean("empty"), 34));
+            r.addView(Ui.reel(c, t.optString("color"), t.isNull("remain") ? -1 : t.optInt("remain"), t.optBoolean("empty") && !t.optBoolean("unset"), 34));
             boolean empty = t.optBoolean("empty");
             String tn = t.optString("name"), tt = t.optString("type");
-            String name = empty ? "Empty" : tn.isEmpty() ? tt : tn.toUpperCase().startsWith(tt.toUpperCase()) ? tn : tt + ", " + tn;
+            String name = t.optBoolean("unset") ? "Filament not set" : empty ? "Empty" : tn.isEmpty() ? tt : tn.toUpperCase().startsWith(tt.toUpperCase()) ? tn : tt + ", " + tn;
             TextView nm = Ui.text(c, name + "\n" + Ui.amsName(t.optInt("unit")) + ", slot " + t.optInt("tray"), 14, empty ? Ui.MUTED : Ui.TEXT, false);
             nm.setPadding(Ui.dp(c, 12), 0, 0, 0);
             android.text.SpannableString sp = new android.text.SpannableString(nm.getText());

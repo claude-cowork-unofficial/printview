@@ -9,6 +9,7 @@ the Pi has. Each command matches what Bambu Studio / Orca send:
 - start print: ams_mapping + ams_mapping2 like Studio, external spool mixed with the AMS
 - AMS units that are unplugged disappear (the status list replaces, like Studio)
 - a spool taken out of a slot disappears too (Studio clears a tray that comes without a type)
+- a spool without a type set shows as "not set", not as an empty slot
 - the AMS HT slot shows as "in use" (the printer reports tray_now 128+, PrintView numbers it 512+)
 - load heats for the filament that is loaded (Studio: middle of its nozzle range), unload names the unit
 - a print can't start with a slot that isn't connected, or twice (double tap, two schedules at once)
@@ -23,7 +24,7 @@ from . import printer as _p
 
 log = logging.getLogger("printer")
 START_GAP_S = 20                # the printer takes a few seconds to report that it left idle
-VERSION = "2026-12-22b"       # update.sh looks for this in the log to prove the new code is running
+VERSION = "2026-12-22c"       # update.sh looks for this in the log to prove the new code is running
 
 
 def slot_ids(slot):
@@ -162,8 +163,17 @@ def _wrap_ams(orig):
         out = orig(p)
         raw = p.get("ams") if isinstance(p.get("ams"), dict) else {}
         now = now_slot(raw.get("tray_now"))
+        try:
+            exist = int(str(raw.get("tray_exist_bits") or "0"), 16)
+        except ValueError:
+            exist = 0
         for t in out.get("trays") or []:
             t["active"] = now is not None and t.get("slot") == now
+            # a spool is in the slot but nobody told the printer what it is (no RFID tag, type never set):
+            # it comes without a type like an empty slot does, only this bit tells them apart (as in Studio)
+            uid = (t.get("slot") or 0) // 4
+            bit = 16 + uid - 128 if uid >= 128 else t.get("slot") or 0
+            t["unset"] = bool(t.get("empty") and exist >> bit & 1)
         out["loaded"] = now
         return out
     _ams.fixed = True
