@@ -8,6 +8,10 @@ the Pi has. Each command matches what Bambu Studio / Orca send:
 - AMS HT slots (PrintView numbers the HT tray unit_id*4, e.g. 512) are sent as ams_id 128+, slot 0
 - start print: ams_mapping + ams_mapping2 like Studio, external spool mixed with the AMS
 - AMS units that are unplugged disappear (the status list replaces, like Studio)
+- a spool taken out of a slot disappears too (Studio clears a tray that comes without a type)
+- the AMS HT slot shows as "in use" (the printer reports tray_now 128+, PrintView numbers it 512+)
+- load heats for the filament that is loaded (Studio: middle of its nozzle range), unload names the unit
+- a print can't start with a slot that isn't connected, or twice (double tap, two schedules at once)
 """
 import json
 import logging
@@ -18,6 +22,8 @@ import time
 from . import printer as _p
 
 log = logging.getLogger("printer")
+START_GAP_S = 20                # the printer takes a few seconds to report that it left idle
+VERSION = "2026-12-21"        # update.sh looks for this in the log to prove the new code is running
 
 
 def slot_ids(slot):
@@ -67,7 +73,10 @@ def _merge_unit(dst, src):
             trays = {t.get("id"): t for t in dst["tray"] if isinstance(t, dict)}
             for t in v:
                 if isinstance(t, dict) and t.get("id") in trays:
-                    trays[t["id"]].update(t)
+                    cur = trays[t["id"]]
+                    if "tray_type" not in t:        # empty slot: only id/state come, drop the old spool
+                        cur.clear()
+                    cur.update(t)
                 else:
                     dst["tray"].append(t)
         else:
@@ -96,13 +105,83 @@ def merge(dst, src):
             dst[k] = v
 
 
+def now_slot(v):
+    """tray_now as the printer reports it -> PrintView slot number (AMS HT comes as its unit id, 128-135)."""
+    try:
+        v = int(v)
+    except (TypeError, ValueError):
+        return None
+    if v == 255 or v < 0:
+        return None
+    return v * 4 if 128 <= v < 254 else v
+
+
+def _mid_temp(self, slot):
+    """Middle of the nozzle range of the filament in a slot, as Studio computes it; None if not known."""
+    p = self.print
+    tray = None
+    if slot == 254:
+        tray = p.get("vt_tray")
+    elif slot is not None:
+        _t, ams_id, sid = slot_ids(slot)
+        for u in (p.get("ams") or {}).get("ams") or []:
+            if str(u.get("id")) == str(ams_id):
+                tray = next((t for t in u.get("tray") or [] if str(t.get("id")) == str(sid)), None)
+    try:
+        lo, hi = int(tray["nozzle_temp_min"]), int(tray["nozzle_temp_max"])
+    except (TypeError, KeyError, ValueError):
+        return None
+    return (lo + hi) // 2 if 150 <= lo <= hi <= 320 else None
+
+
 def _ams_load(self, tray):
     target, ams_id, sid = slot_ids(tray)
+    new = _mid_temp(self, int(tray) if int(tray) == 254 or int(tray) < 128 else ams_id * 4) or 220
+    old = _mid_temp(self, now_slot((self.print.get("ams") or {}).get("tray_now"))) or new
     cmd = {"sequence_id": self._next_seq(), "command": "ams_change_filament",
-           "target": target, "curr_temp": 220, "tar_temp": 220}
+           "target": target, "curr_temp": old, "tar_temp": new}
     if target != 254:
         cmd.update({"ams_id": ams_id, "slot_id": sid})
+    log.info("ams load: %s", json.dumps(cmd))
     return self._publish({"print": cmd})
+
+
+def _ams_unload(self):
+    slot = now_slot((self.print.get("ams") or {}).get("tray_now"))
+    t = _mid_temp(self, slot) or 220
+    cmd = {"sequence_id": self._next_seq(), "command": "ams_change_filament",
+           "target": 255, "curr_temp": t, "tar_temp": t}
+    if slot is not None:
+        cmd.update({"ams_id": slot_ids(slot)[1], "slot_id": 255})
+    log.info("ams unload: %s", json.dumps(cmd))
+    return self._publish({"print": cmd})
+
+
+def _wrap_ams(orig):
+    def _ams(p):
+        out = orig(p)
+        raw = p.get("ams") if isinstance(p.get("ams"), dict) else {}
+        now = now_slot(raw.get("tray_now"))
+        for t in out.get("trays") or []:
+            t["active"] = now is not None and t.get("slot") == now
+        out["loaded"] = now
+        return out
+    _ams.fixed = True
+    return _ams
+
+
+def check_slots(p, mapping):
+    """Refuse AMS slots that aren't connected (an old queued print, an unplugged AMS) with a clear message,
+    instead of the printer's "Failed to get AMS mapping table"."""
+    ams = p.get("ams")
+    if not isinstance(ams, dict) or not isinstance(ams.get("ams"), list):
+        return                                       # no AMS report yet: let the printer decide
+    have = {(int(u["id"]), int(t["id"])) for u in ams["ams"] if isinstance(u, dict) and "id" in u
+            for t in u.get("tray") or [] if isinstance(t, dict) and "id" in t}
+    for m in mapping["ams_mapping2"]:
+        if m["ams_id"] != 255 and (m["ams_id"], m["slot_id"]) not in have:
+            unit = "The AMS HT" if m["ams_id"] >= 128 else f"AMS {m['ams_id'] + 1} slot {m['slot_id'] + 1}"
+            raise ValueError(f"{unit} isn't connected right now. Pick another slot for this print")
 
 
 def _ams_setting(self, slot, tray_type, color, tmin, tmax, info_idx=""):
@@ -116,7 +195,8 @@ def _ams_setting(self, slot, tray_type, color, tmin, tmax, info_idx=""):
     if not (150 <= tmin <= tmax <= 300):
         raise ValueError("nozzle temps must be 150-300 and min <= max")
     return self._publish({"print": {"sequence_id": self._next_seq(), "command": "ams_filament_setting",
-                                    "ams_id": ams_id, "tray_id": tray_id, "tray_info_idx": info_idx or "",
+                                    "ams_id": ams_id, "slot_id": 0 if target == 254 else tray_id,
+                                    "tray_id": tray_id, "tray_info_idx": info_idx or "",
                                     "tray_color": color + "FF", "nozzle_temp_min": tmin,
                                     "nozzle_temp_max": tmax, "tray_type": str(tray_type).upper()[:16],
                                     "setting_id": ""}})
@@ -131,6 +211,8 @@ def _ams_read_rfid(self, slot):
 def _start_print(self, path, plate, ams_mapping, use_ams, timelapse, bed_leveling, flow_cali, vibration_cali):
     if self.busy:
         raise PermissionError("a print is already running")
+    if time.time() - getattr(self, "_start_sent", 0) < START_GAP_S:
+        raise PermissionError("a print was just started, the printer is still getting ready")
     name = path.lstrip("/")
     title = re.sub(r"(\.gcode)?\.3mf$", "", os.path.basename(name), flags=re.I)
     payload = {"print": {
@@ -142,14 +224,19 @@ def _start_print(self, path, plate, ams_mapping, use_ams, timelapse, bed_levelin
         "flow_cali": bool(flow_cali), "vibration_cali": bool(vibration_cali), "layer_inspect": False,
         "subtask_name": title, "profile_id": "0", "project_id": "0", "subtask_id": "0", "task_id": "0",
     }}
-    payload["print"].update(build_mapping(ams_mapping, use_ams))
+    mapping = build_mapping(ams_mapping, use_ams)
+    check_slots(self.print, mapping)
+    payload["print"].update(mapping)
     log.info("start print: %s", json.dumps({k: payload["print"][k] for k in
              ("url", "param", "use_ams", "ams_mapping", "ams_mapping2", "cfg")}))
     if timelapse:
         self._publish({"camera": {"sequence_id": self._next_seq(), "command": "ipcam_timelapse",
                                   "control": "enable"}})
         time.sleep(0.5)
-    return self._publish(payload)
+    ok = self._publish(payload)
+    if ok:
+        self._start_sent = time.time()
+    return ok
 
 
 def apply():
@@ -157,7 +244,10 @@ def apply():
     _p._merge = merge
     cls._slot_ids = staticmethod(slot_ids)
     cls.ams_load = _ams_load
+    cls.ams_unload = _ams_unload
+    if not getattr(_p._ams, "fixed", False):
+        _p._ams = _wrap_ams(_p._ams)
     cls.ams_setting = _ams_setting
     cls.ams_read_rfid = _ams_read_rfid
     cls.start_print = _start_print
-    log.info("printer command fixes applied (AMS HT, start mapping, AMS list)")
+    log.info("printer command fixes applied (%s)", VERSION)

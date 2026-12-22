@@ -7,6 +7,7 @@ If a slot suddenly shows a different filament type or color, the old number is d
 """
 import json
 import os
+import re
 import threading
 import time
 
@@ -23,13 +24,26 @@ def mapping_to_slot(m):
         return EXTERNAL
     if m < 0:
         return None
-    if m >= 128:                    # AMS HT: unit id 128+ with one tray
+    if 128 <= m < 254:              # AMS HT given by unit id
         return m * 4
-    return m
+    return m                        # 0-15 AMS, 512+ AMS HT as the status numbers it
 
 
 def _type_key(t):
     return (t or "").strip().upper()
+
+
+def _base(t):
+    """PLA Matte / PLA-S / PLA+ -> PLA, PA6-CF -> PA: enough to catch a wrong material."""
+    m = re.match(r"[A-Z]+", _type_key(t))
+    return m.group(0) if m else ""
+
+
+def _where(r):
+    if r["slot"] == EXTERNAL:
+        return "External spool"
+    u = r.get("unit")
+    return "AMS HT" if isinstance(u, int) and u >= 128 else f"AMS {u} slot {r.get('tray')}"
 
 
 class Spools:
@@ -135,11 +149,22 @@ class Spools:
                 need[f["slot"]] = need.get(f["slot"], 0) + f["g"]
         rows = {r["slot"]: r for r in self.view()}
         warn = []
+        for f in filaments or []:
+            r = rows.get(f.get("slot"))
+            if f.get("slot") is None:
+                continue
+            if not r:
+                if f["slot"] != EXTERNAL:
+                    warn.append(f"the slot picked for {f.get('type') or 'a filament'} isn't connected")
+            elif r["empty"]:
+                if f["slot"] != EXTERNAL:
+                    warn.append(f"{_where(r)} is empty")
+            elif _base(f.get("type")) and _base(r["type"]) and _base(f["type"]) != _base(r["type"]):
+                warn.append(f"{_where(r)} has {r['type']}, this print needs {f['type']}")
         for slot, g in need.items():
             r = rows.get(slot)
             if not r or r["left_g"] is None:
                 continue
             if r["left_g"] < g * 1.05 + 5:                  # 5 % plus a little for purges
-                where = "External spool" if slot == EXTERNAL else f"AMS {r['unit']} slot {r['tray']}"
-                warn.append(f"{where} ({r['type']}) has about {r['left_g']} g left, this print needs about {round(g)} g")
+                warn.append(f"{_where(r)} ({r['type']}) has about {r['left_g']} g left, this print needs about {round(g)} g")
         return warn

@@ -321,7 +321,7 @@ public class StartActivity extends Base {
         if (slot == 254) return "External";
         for (int i = 0; i < trays.length(); i++) {
             JSONObject t = trays.optJSONObject(i);
-            if (t.optInt("slot") == slot) return "AMS " + t.optInt("unit") + " · " + t.optInt("tray") + "  " + t.optString("type");
+            if (t.optInt("slot") == slot) return Ui.amsName(t.optInt("unit")) + " · " + t.optInt("tray") + "  " + t.optString("type");
         }
         return "Slot " + (slot + 1);
     }

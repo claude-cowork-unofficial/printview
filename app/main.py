@@ -827,7 +827,9 @@ async def api_queue_next(request):
                                       "preflight": {"reasons": reasons, "photo": photo}}, status=409)
     try:
         it = await _run(app["queue"].start_next)
-    except ValueError as e:
+    except PermissionError as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=409)
+    except (ValueError, TypeError) as e:
         return web.json_response({"ok": False, "error": str(e)}, status=400)
     return web.json_response({"ok": True, "item": it})
 
@@ -1643,19 +1645,13 @@ async def api_schedule_cancel(request):
 
 async def api_print_start(request):
     b = await request.json()
-    p = request.app["printer"]
     try:
-        ok = p.start_print(str(b.get("path", "")), int(b.get("plate", 1)), b.get("ams_mapping") or [],
-                           bool(b.get("use_ams", True)), bool(b.get("timelapse", False)),
-                           bool(b.get("bed_leveling", True)), bool(b.get("flow_cali", True)),
-                           bool(b.get("vibration_cali", True)))
+        ok = _start_from_body(request.app, b)      # same path as the queue and schedule, so Speed counts here too
     except PermissionError as e:
         return web.json_response({"ok": False, "error": str(e)}, status=409)
     except (ValueError, TypeError) as e:
         return web.json_response({"ok": False, "error": str(e)}, status=400)
     if ok:
-        request.app["job_hint"].update(path=b.get("path"), plate=int(b.get("plate", 1)), t=time.time(),
-                                      mapping=b.get("ams_mapping") or [], use_ams=bool(b.get("use_ams", True)))
         request.app["events"].add("cmd", f"Print started from app: {os.path.basename(str(b.get('path')))}")
     return web.json_response({"ok": bool(ok), "error": None if ok else "printer not connected"},
                              status=200 if ok else 503)

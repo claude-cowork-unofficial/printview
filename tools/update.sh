@@ -21,4 +21,10 @@ echo "== Starting the Pi slicer"
 (cd "$HOME/pislice" && docker compose up -d 2>&1 && docker compose restart 2>&1) || true
 echo "== Restarting the web link"
 cd "$CAM_DIR" && docker compose restart 2>&1 || true
-echo "== ALL DONE"
+echo "== Checking that the new code is really running"
+WANT=$(grep -o 'VERSION = "[^"]*"' "$APP_DIR/app/printer_fixes.py" | cut -d'"' -f2); OK=""
+for i in $(seq 1 30); do
+  if docker logs --since 10m printwatch 2>&1 | grep -q "printer command fixes applied ($WANT)"; then OK=1; break; fi
+  sleep 2
+done
+if [ -n "$OK" ]; then echo "== ALL DONE: version $WANT is running"; else echo "== PROBLEM: the new version is NOT running. Send Claude a picture of this:"; docker logs --tail 25 printwatch 2>&1; fi

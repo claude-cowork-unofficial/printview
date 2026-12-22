@@ -84,6 +84,9 @@ class Scheduler:
                 try:
                     ok = self.start_fn(j["body"])
                     msg = "" if ok else "printer didn't accept the start"
+                except PermissionError:          # another print was started moments ago: wait like for a busy printer
+                    j["msg"] = "printer busy, waiting"
+                    continue
                 except Exception as e:  # noqa: BLE001
                     ok, msg = False, str(e)
                 with self._lock:

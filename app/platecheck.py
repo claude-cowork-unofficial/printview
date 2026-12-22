@@ -119,6 +119,8 @@ class PlateCheck:
             return
         if new in ("FINISH", "FAILED"):
             threading.Thread(target=self._grab_end, daemon=True).start()
+            if new == "FAILED":             # never learn a clear plate from a print that went wrong
+                self._pending_ok = self._warned_jp = None
             if new == "FINISH" and (self._pending_ok or getattr(self, "_warned_jp", None)):
                 # the print went fine: that start photo was a clear plate, even if the check had warned
                 # (a false alarm the user resumed through), so it's kept as an example and teaches the check
@@ -129,8 +131,6 @@ class PlateCheck:
                 except Exception:  # noqa: BLE001
                     pass
             return
-        if new == "FAILED":
-            self._warned_jp = None
         if new in STARTS and old in IDLE:
             if self.settings.get("plate_check") is False:
                 return

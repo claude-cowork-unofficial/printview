@@ -161,4 +161,9 @@ final class Ui {
         int h = (int) (m / 60), mm = (int) (m % 60);
         return h > 0 ? h + "h " + (mm < 10 ? "0" : "") + mm + "m" : mm + "m";
     }
+
+    /** AMS units 1-4, or AMS HT (unit 129 and up). */
+    static String amsName(int unit) {
+        return unit >= 128 ? "AMS HT" + (unit > 129 ? " " + (unit - 128) : "") : "AMS " + unit;
+    }
 }

@@ -751,6 +751,7 @@ public class ControlsActivity extends Activity {
             try { bits = Integer.parseInt(hub.optString("spools_bits", "0"), 16); } catch (Exception ignored) { }
             StringBuilder sp = new StringBuilder();
             for (int i = 0; i < 16; i++) if ((bits & (1 << i)) != 0) sp.append(sp.length() > 0 ? ", " : "").append(i / 4 + 1).append("·").append(i % 4 + 1);
+            for (int i = 16; i < 24; i++) if ((bits & (1 << i)) != 0) sp.append(sp.length() > 0 ? ", " : "").append("HT");
             sb.append("\nSpools in ").append(sp.length() > 0 ? sp.toString() : "none");
         }
         if (!p.isNull("speed_name")) sb.append("\nSpeed     ").append(p.optString("speed_name"));
@@ -806,7 +807,7 @@ public class ControlsActivity extends Activity {
         for (int i = 0; units != null && i < units.length(); i++) {
             JSONObject u = units.optJSONObject(i);
             if (u == null) continue;
-            StringBuilder sb = new StringBuilder("AMS " + u.optInt("unit"));
+            StringBuilder sb = new StringBuilder(Ui.amsName(u.optInt("unit")));
             if (!u.isNull("temp")) sb.append("  \u00B7  ").append(Math.round(u.optDouble("temp"))).append("\u00B0C");
             if (!u.isNull("humidity_pct") && u.optInt("humidity_pct") > 0) sb.append("  \u00B7  ").append(u.optInt("humidity_pct")).append("% RH");
             else if (!u.isNull("humidity_level")) sb.append("  \u00B7  humidity ").append(u.optInt("humidity_level")).append("/5");
@@ -910,7 +911,7 @@ public class ControlsActivity extends Activity {
             } });
         }
         new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle(slot == 254 ? "External spool" : "AMS " + t.optInt("unit") + " \u00B7 slot " + t.optInt("tray"))
+                .setTitle(slot == 254 ? "External spool" : Ui.amsName(t.optInt("unit")) + " \u00B7 slot " + t.optInt("tray"))
                 .setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) { acts.get(w).run(); }
                 }).show();

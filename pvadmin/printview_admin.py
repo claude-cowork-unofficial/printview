@@ -592,11 +592,11 @@ class Admin(Gtk.Window):
         resp = d.run()
 
         mapping = [(fid, int(c.get_active_id() or 254)) for fid, c in combos]
-        ext = any(sl == 254 for _, sl in mapping)
+        use_ams = any(sl != 254 for _, sl in mapping)       # external + AMS can be mixed, like the website
         arr = [-1] * max([fid for fid, _ in mapping] or [1])
         for fid, sl in mapping:
             arr[fid - 1] = sl
-        body = {"path": f["path"], "plate": int(pl.get_active_id()), "use_ams": not ext, "ams_mapping": [] if ext else arr,
+        body = {"path": f["path"], "plate": int(pl.get_active_id()), "use_ams": use_ams, "ams_mapping": arr,
                 "timelapse": tl.get_active(), "bed_leveling": lvl.get_active(), "flow_cali": False, "vibration_cali": True,
                 "speed": int(spd.get_active_id())}
         y, m0, dd = cal.get_date()

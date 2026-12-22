@@ -1214,7 +1214,7 @@ VIEWS.controls = {
       $("#pcYes").disabled = $("#pcNo").disabled = !has;
     }
     const dv = (status && status.device) || {};
-    const spools = b => { const n = parseInt(b || "0", 16); if (isNaN(n)) return "-"; const l = []; for (let i = 0; i < 16; i++) if (n & (1 << i)) l.push(`${(i >> 2) + 1}·${(i & 3) + 1}`); return l.join(", ") || "none"; };
+    const spools = b => { const n = parseInt(b || "0", 16); if (isNaN(n)) return "-"; const l = []; for (let i = 0; i < 16; i++) if (n & (1 << i)) l.push(`${(i >> 2) + 1}·${(i & 3) + 1}`); for (let i = 16; i < 24; i++) if (n & (1 << i)) l.push("HT" + (i > 16 ? " " + (i - 15) : "")); return l.join(", ") || "none"; };
     const err = p.print_error ? (p.print_error >>> 0).toString(16).toUpperCase().padStart(8, "0") : "";
     if ($("#cInfo")) {
       const kv = [
