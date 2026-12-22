@@ -9,6 +9,7 @@ services:
       DATA_DIR: /data
     volumes:
       - ./data:/data
+      - /etc/localtime:/etc/localtime:ro   # your time zone, for quiet hours and the weekly report
       - /dev:/dev                 # bed servo Uno: USB serial shows up even if plugged in later
     device_cgroup_rules:
       - "c 166:* rmw"             # ttyACM* (Arduino Uno)

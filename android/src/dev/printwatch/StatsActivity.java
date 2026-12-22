@@ -89,7 +89,7 @@ public class StatsActivity extends Base {
                 line(t, "Prints", j.optInt("prints") + "  (" + j.optInt("done") + " done, " + j.optInt("failed") + " failed)");
                 line(t, "Success rate", j.optInt("success_pct") + "%");
                 line(t, "Hours printed", String.valueOf(j.optDouble("hours")));
-                line(t, "Filament", kg(j.optDouble("grams")) + "  ·  " + j.optDouble("meters") + " m");
+                line(t, "Filament", kg(j.optDouble("grams")) + ", " + j.optDouble("meters") + " m");
                 line(t, "Cost", j.isNull("cost") ? "-" : cur + String.format(Locale.US, "%.2f", j.optDouble("cost")));
 
                 JSONArray ms = j.optJSONArray("months");
@@ -98,8 +98,8 @@ public class StatsActivity extends Base {
                     for (int i = 0; i < ms.length(); i++) {
                         JSONObject x = ms.optJSONObject(i);
                         int pr = x.optInt("prints");
-                        line(m, x.optString("month"), pr + " prints · " + (pr > 0 ? Math.round(x.optInt("done") * 100.0 / pr) : 0) + "% · "
-                                + x.optDouble("hours") + " h · " + kg(x.optDouble("grams")) + (x.optDouble("cost") > 0 ? " · " + cur + String.format(Locale.US, "%.2f", x.optDouble("cost")) : ""));
+                        line(m, x.optString("month"), pr + " prints, " + (pr > 0 ? Math.round(x.optInt("done") * 100.0 / pr) : 0) + "%, "
+                                + x.optDouble("hours") + " h, " + kg(x.optDouble("grams")) + (x.optDouble("cost") > 0 ? ", " + cur + String.format(Locale.US, "%.2f", x.optDouble("cost")) : ""));
                     }
                 }
                 JSONArray tf = j.optJSONArray("top_files");
@@ -107,7 +107,7 @@ public class StatsActivity extends Base {
                     LinearLayout m = section("Most printed");
                     for (int i = 0; i < tf.length(); i++) {
                         JSONObject x = tf.optJSONObject(i);
-                        line(m, x.optString("job"), x.optInt("prints") + "x · " + Math.round(x.optInt("done") * 100.0 / Math.max(1, x.optInt("prints"))) + "%");
+                        line(m, x.optString("job"), x.optInt("prints") + "x, " + Math.round(x.optInt("done") * 100.0 / Math.max(1, x.optInt("prints"))) + "%");
                     }
                 }
                 JSONArray fc = j.optJSONArray("fail_causes");

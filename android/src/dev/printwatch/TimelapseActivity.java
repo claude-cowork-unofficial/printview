@@ -29,17 +29,18 @@ public class TimelapseActivity extends Base {
         refresh.setTextSize(14);
         refresh.setMinHeight(Ui.dp(this, 44));
         refresh.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { load(true); } });
-        p.addView(refresh);
-        Button all = Ui.button(this, "Export all into one video", Ui.SURFACE2, Ui.TEXT, Ui.LINE);
+        Button all = Ui.button(this, "Export all as one", Ui.SURFACE2, Ui.TEXT, Ui.LINE);
         all.setTextSize(14);
         all.setMinHeight(Ui.dp(this, 44));
         all.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { exportAll(); } });
-        p.addView(all);
-        p.addView(Ui.heading(this, "Made by the Pi (per layer)"));
+        p.addView(pair(all, refresh));
+        p.addView(Ui.space(this, 20));
+        p.addView(Ui.heading(this, "Made by the Pi"));
         piStatus = note(p, "Loading...");
         piList = new LinearLayout(this);
         piList.setOrientation(LinearLayout.VERTICAL);
         p.addView(piList);
+        p.addView(Ui.space(this, 20));
         p.addView(Ui.heading(this, "From the printer's SD card"));
         status = note(p, "Reading the SD card...");
         list = new LinearLayout(this);
@@ -68,7 +69,7 @@ public class TimelapseActivity extends Base {
                         JSONObject t = new JSONObject();
                         t.put("name", job + ".mp4");
                         t.put("size", x.optLong("bytes"));
-                        t.put("date", when + " · " + x.optInt("frames") + " layers");
+                        t.put("date", when + (x.optInt("frames") > 0 ? ", " + x.optInt("frames") + " layers" : ""));
                         t.put("url", "/api/timelapse/" + q(id) + "/timelapse.mp4");
                         t.put("thumbUrl", "/api/timelapse/" + q(id) + "/thumb.jpg");
                         t.put("pi", id);
@@ -106,7 +107,7 @@ public class TimelapseActivity extends Base {
     private View row(final JSONObject t) {
         Context c = this;
         LinearLayout r = Ui.row(c);
-        r.setBackground(Ui.box(c, Ui.SURFACE, Ui.LINE, 14));
+        r.setBackground(Ui.press(c, Ui.SURFACE, 0, 14));
         int p = Ui.dp(c, 10);
         r.setPadding(p, p, p, p);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -123,10 +124,9 @@ public class TimelapseActivity extends Base {
         nm.setSingleLine(true);
         info.addView(nm);
         boolean noVid = t.has("pi") && (!t.optBoolean("video") || !t.optString("state").isEmpty());
-        String sub = noVid ? (t.optString("state").isEmpty() ? "Tap to make the video" : t.optString("state")) + " · " + t.optString("date")
-                : size(t.optLong("size")) + " · " + t.optString("date");
+        String sub = noVid ? (t.optString("state").isEmpty() ? "Tap to make the video" : t.optString("state")) + ", " + t.optString("date")
+                : size(t.optLong("size")) + ", " + t.optString("date");
         TextView s = Ui.text(c, sub, 12, noVid && t.optString("state").isEmpty() ? Ui.ACCENT : Ui.MUTED, false);
-        s.setTypeface(Ui.MONO);
         info.addView(s);
         r.addView(info, Ui.weight(1));
         r.setOnClickListener(new View.OnClickListener() {
@@ -138,7 +138,7 @@ public class TimelapseActivity extends Base {
                     });
                     return;
                 }
-                new AlertDialog.Builder(TimelapseActivity.this, android.R.style.Theme_Material_Dialog_Alert)
+                new AlertDialog.Builder(TimelapseActivity.this, R.style.Dlg)
                         .setTitle(t.optString("name"))
                         .setItems(new String[]{"Play", "Save / share"}, new DialogInterface.OnClickListener() {
                             public void onClick(DialogInterface d, int which) { fetch(t, which == 1); }
@@ -151,7 +151,7 @@ public class TimelapseActivity extends Base {
     /** The Pi joins every full-quality timelapse, oldest first, into one video; then it downloads and opens
      *  the share sheet so it can be saved or sent. */
     private void exportAll() {
-        final android.app.ProgressDialog pd = new android.app.ProgressDialog(this, android.R.style.Theme_Material_Dialog_Alert);
+        final android.app.ProgressDialog pd = new android.app.ProgressDialog(this, R.style.Dlg);
         pd.setTitle("Making one video");
         pd.setMessage("The Pi is joining all your timelapses at full quality...");
         pd.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);
@@ -204,7 +204,7 @@ public class TimelapseActivity extends Base {
         final String name = t.optString("name").replaceAll("[^A-Za-z0-9._-]", "_");
         final java.io.File out = new java.io.File(VideoProvider.dir(this), name);
         if (out.exists() && out.length() == t.optLong("size")) { open(name, share); return; }
-        final android.app.ProgressDialog pd = new android.app.ProgressDialog(this, android.R.style.Theme_Material_Dialog_Alert);
+        final android.app.ProgressDialog pd = new android.app.ProgressDialog(this, R.style.Dlg);
         pd.setTitle("Downloading");
         pd.setMessage(t.optString("name"));
         pd.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);

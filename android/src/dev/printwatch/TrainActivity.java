@@ -71,14 +71,14 @@ public class TrainActivity extends Activity {
         sv.addView(root);
 
         LinearLayout head = Ui.row(c);
-        Button back = new Button(c);
-        back.setText("‹ Live");
-        back.setAllCaps(false);
-        back.setTextColor(Ui.MUTED);
-        back.setBackgroundColor(Color.TRANSPARENT);
+        head.setPadding(0, Ui.dp(c, 6), 0, Ui.dp(c, 12));
+        android.widget.ImageView back = Ui.iconButton(c, "chev_l", Ui.TEXT, Ui.SURFACE);
+        back.setContentDescription("Back");
         back.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { finish(); } });
-        head.addView(back);
-        head.addView(Ui.text(c, "Train detection", 18, Ui.TEXT, true));
+        head.addView(back, new LinearLayout.LayoutParams(Ui.dp(c, 42), Ui.dp(c, 42)));
+        TextView ttl = Ui.text(c, "Train detection", 22, Ui.TEXT, true);
+        ttl.setPadding(Ui.dp(c, 12), 0, 0, 0);
+        head.addView(ttl);
         root.addView(head);
 
         // model card
@@ -100,7 +100,6 @@ public class TrainActivity extends Activity {
         obico = o[0]; obicoSub = o[1];
         m.addView(cmp);
         progressTxt = Ui.text(c, "", 13, Ui.TEXT, false);
-        progressTxt.setTypeface(Ui.MONO);
         progressTxt.setPadding(0, Ui.dp(c, 10), 0, 0);
         m.addView(progressTxt);
 
@@ -260,8 +259,8 @@ public class TrainActivity extends Activity {
         if (o == null) { big.setText("-"); sub.setText(""); return; }
         big.setText(o.optInt("caught") + "/" + o.optInt("failed"));
         int fa = o.optInt("false_alarms");
-        sub.setText("caught · " + fa + " false alarm" + (fa == 1 ? "" : "s")
-                + (o.isNull("median_delay_s") ? "" : " · ~" + o.optInt("median_delay_s") + "s"));
+        sub.setText("caught, " + fa + " false alarm" + (fa == 1 ? "" : "s")
+                + (o.isNull("median_delay_s") ? "" : ", ~" + o.optInt("median_delay_s") + "s"));
     }
 
     private void loadPrints() {
@@ -307,7 +306,7 @@ public class TrainActivity extends Activity {
     private View printRow(final JSONObject m, String label, boolean rec) {
         Context c = this;
         LinearLayout r = Ui.row(c);
-        r.setBackground(Ui.box(c, Ui.SURFACE, Ui.LINE, 14));
+        r.setBackground(Ui.box(c, Ui.SURFACE, 0, 14));
         int p = Ui.dp(c, 10);
         r.setPadding(p, p, p, p);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -343,11 +342,10 @@ public class TrainActivity extends Activity {
         long started = (long) m.optDouble("started", 0);
         double ended = m.isNull("ended") ? System.currentTimeMillis() / 1000.0 : m.optDouble("ended");
         String sub = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(started * 1000))
-                + " · " + Ui.mins((ended - started) / 60.0)
-                + (m.isNull("end_state") ? "" : " · " + m.optString("end_state").toLowerCase())
-                + (m.optBoolean("flagged") ? " · flagged" : "");
+                + ", " + Ui.mins((ended - started) / 60.0)
+                + (m.isNull("end_state") ? "" : ", " + m.optString("end_state").toLowerCase())
+                + (m.optBoolean("flagged") ? ", flagged" : "");
         TextView st = Ui.text(c, sub, 12, Ui.MUTED, false);
-        st.setTypeface(Ui.MONO);
         info.addView(st);
         r.addView(info, Ui.weight(1));
 

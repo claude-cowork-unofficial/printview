@@ -71,14 +71,13 @@ public class ReviewActivity extends Activity {
         sv.addView(root);
 
         LinearLayout head = Ui.row(c);
-        Button back = new Button(c);
-        back.setText("‹ Prints");
-        back.setAllCaps(false);
-        back.setTextColor(Ui.MUTED);
-        back.setBackgroundColor(Color.TRANSPARENT);
+        head.setPadding(0, Ui.dp(c, 6), 0, Ui.dp(c, 12));
+        android.widget.ImageView back = Ui.iconButton(c, "chev_l", Ui.TEXT, Ui.SURFACE);
+        back.setContentDescription("Back");
         back.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { finish(); } });
-        head.addView(back);
-        title = Ui.text(c, "Print", 17, Ui.TEXT, true);
+        head.addView(back, new LinearLayout.LayoutParams(Ui.dp(c, 42), Ui.dp(c, 42)));
+        title = Ui.text(c, "Print", 20, Ui.TEXT, true);
+        title.setPadding(Ui.dp(c, 12), 0, 0, 0);
         title.setSingleLine(true);
         head.addView(title, Ui.weight(1));
         root.addView(head);
@@ -90,13 +89,12 @@ public class ReviewActivity extends Activity {
                 super.onMeasure(w, MeasureSpec.makeMeasureSpec(width * 9 / 16, MeasureSpec.EXACTLY));
             }
         };
-        box.setBackground(Ui.box(c, Color.BLACK, Ui.LINE, 16));
+        box.setBackground(Ui.box(c, Color.BLACK, 0, 16));
         box.setClipToOutline(true);
         img = new ImageView(c);
         img.setScaleType(ImageView.ScaleType.FIT_CENTER);
         box.addView(img, new FrameLayout.LayoutParams(-1, -1));
         ts = Ui.text(c, "", 12, Ui.TEXT, false);
-        ts.setTypeface(Ui.MONO);
         ts.setBackground(Ui.box(c, Color.parseColor("#bf0e0f11"), 0, 8));
         ts.setPadding(Ui.dp(c, 8), Ui.dp(c, 4), Ui.dp(c, 8), Ui.dp(c, 4));
         FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
@@ -179,7 +177,7 @@ public class ReviewActivity extends Activity {
         });
         delete.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                new AlertDialog.Builder(ReviewActivity.this, android.R.style.Theme_Material_Dialog_Alert)
+                new AlertDialog.Builder(ReviewActivity.this, R.style.Dlg)
                         .setTitle("Delete this recording?")
                         .setMessage("Its frames and features are removed from the Pi.")
                         .setNegativeButton("Cancel", null)
@@ -253,7 +251,7 @@ public class ReviewActivity extends Activity {
         seek.setProgress(idx);
         JSONObject t = ticks.optJSONObject(idx);
         double secs = t.optDouble("t") - meta.optDouble("started");
-        ts.setText(Ui.mins(secs / 60.0) + " in · " + (idx + 1) + "/" + ticks.length());
+        ts.setText(Ui.mins(secs / 60.0) + " in, " + (idx + 1) + "/" + ticks.length());
         String l = meta.optString("label", "");
         String txt = "failed".equals(l) ? (idx >= meta.optInt("fail_start") ? "FAILURE" : "FINE")
                 : "good".equals(l) ? "FINE" : "ignore".equals(l) ? "IGNORED" : "";

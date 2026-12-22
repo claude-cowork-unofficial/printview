@@ -87,14 +87,17 @@ public class ControlsActivity extends Activity {
         LinearLayout root = new LinearLayout(c);
         root.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(c, 14);
-        root.setPadding(p, Ui.dp(c, 8), p, Ui.dp(c, 28));
+        root.setPadding(p, Ui.dp(c, 14), p, Ui.dp(c, 130));
         sv.addView(root);
 
         LinearLayout head = Ui.row(c);
-        Button back = flat("‹ Live");
+        android.widget.ImageView back = Ui.iconButton(c, "chev_l", Ui.TEXT, Ui.SURFACE);
+        back.setContentDescription("Back");
         back.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { finish(); } });
-        head.addView(back);
-        head.addView(Ui.text(c, "Printer controls", 18, Ui.TEXT, true), Ui.weight(1));
+        head.addView(back, new LinearLayout.LayoutParams(Ui.dp(c, 42), Ui.dp(c, 42)));
+        TextView ttl = Ui.text(c, "Controls", 22, Ui.TEXT, true);
+        ttl.setPadding(Ui.dp(c, 12), 0, 0, 0);
+        head.addView(ttl, Ui.weight(1));
         lightBtn = small("Light", Ui.SURFACE2, Ui.TEXT);
         lightBtn.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -291,7 +294,7 @@ public class ControlsActivity extends Activity {
 
         // clear-plate check
         LinearLayout pcard = Ui.card(c);
-        pcard.addView(Ui.heading(c, "Clear-plate check"));
+        pcard.addView(Ui.heading(c, "Clear plate check"));
         plateTxt = Ui.text(c, "Runs when the next print starts.", 13, Ui.TEXT, false);
         plateTxt.setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 8));
         pcard.addView(plateTxt);
@@ -324,12 +327,10 @@ public class ControlsActivity extends Activity {
         LinearLayout ic = Ui.card(c);
         ic.addView(Ui.heading(c, "Printer"));
         info = Ui.text(c, "", 13, Ui.TEXT, false);
-        info.setTypeface(Ui.MONO);
         info.setLineSpacing(Ui.dp(c, 3), 1f);
         info.setPadding(0, Ui.dp(c, 8), 0, 0);
         ic.addView(info);
         hms = Ui.text(c, "", 13, Ui.DANGER, false);
-        hms.setTypeface(Ui.MONO);
         ic.addView(hms);
         root.addView(ic);
         return sv;
@@ -372,8 +373,8 @@ public class ControlsActivity extends Activity {
         parent.addView(r);
         SeekBar s = new SeekBar(c);
         s.setMax(10);
-        s.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.INFO));
-        s.setThumbTintList(android.content.res.ColorStateList.valueOf(Ui.INFO));
+        s.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.ACCENT));
+        s.setThumbTintList(android.content.res.ColorStateList.valueOf(Ui.ACCENT));
         s.setPadding(Ui.dp(c, 8), Ui.dp(c, 10), Ui.dp(c, 8), Ui.dp(c, 10));
         s.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar sb, int v, boolean user) { if (user) fanNow[i].setText(v * 10 + "%"); }
@@ -556,8 +557,8 @@ public class ControlsActivity extends Activity {
     }
 
     private TextView mono(String s) {
-        TextView t = Ui.text(this, s, 13, Ui.MUTED, false);
-        t.setTypeface(Ui.MONO);
+        TextView t = Ui.text(this, s, 13.5f, Ui.MUTED, false);
+        t.setFontFeatureSettings("tnum");
         return t;
     }
 
@@ -566,7 +567,7 @@ public class ControlsActivity extends Activity {
     }
 
     private void confirm(String title, String msg, String ok, final Runnable action) {
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        new AlertDialog.Builder(this, R.style.Dlg)
                 .setTitle(title).setMessage(msg).setNegativeButton("Cancel", null)
                 .setPositiveButton(ok, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) { action.run(); }
@@ -590,7 +591,7 @@ public class ControlsActivity extends Activity {
         int p = Ui.dp(this, 20);
         f.setPadding(p, Ui.dp(this, 8), p, 0);
         f.addView(in);
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        new AlertDialog.Builder(this, R.style.Dlg)
                 .setTitle(key.equals("bed") ? "Bed target °C" : "Nozzle target °C")
                 .setView(f).setNegativeButton("Cancel", null)
                 .setPositiveButton("Set", new DialogInterface.OnClickListener() {
@@ -704,6 +705,7 @@ public class ControlsActivity extends Activity {
 
         boolean busy = p.optBoolean("busy");
         motionLock.setVisibility(busy ? View.VISIBLE : View.GONE);
+        motionBox.setVisibility(busy ? View.GONE : View.VISIBLE);
         setEnabledDeep(motionBox, conn && !busy);
 
         renderAms(p.optJSONObject("ams"), busy);
@@ -793,7 +795,7 @@ public class ControlsActivity extends Activity {
     private String temps(JSONObject p, String key) {
         if (p.isNull(key)) return "--";
         String s = Math.round(p.optDouble(key)) + "°";
-        if (!p.isNull(key + "_target")) s += "  → " + Math.round(p.optDouble(key + "_target")) + "°";
+        if (!p.isNull(key + "_target")) s += " / " + Math.round(p.optDouble(key + "_target")) + "°";
         return s;
     }
 
@@ -808,16 +810,15 @@ public class ControlsActivity extends Activity {
             JSONObject u = units.optJSONObject(i);
             if (u == null) continue;
             StringBuilder sb = new StringBuilder(Ui.amsName(u.optInt("unit")));
-            if (!u.isNull("temp")) sb.append("  \u00B7  ").append(Math.round(u.optDouble("temp"))).append("\u00B0C");
-            if (!u.isNull("humidity_pct") && u.optInt("humidity_pct") > 0) sb.append("  \u00B7  ").append(u.optInt("humidity_pct")).append("% RH");
-            else if (!u.isNull("humidity_level")) sb.append("  \u00B7  humidity ").append(u.optInt("humidity_level")).append("/5");
+            if (!u.isNull("temp")) sb.append("    ").append(Math.round(u.optDouble("temp"))).append("\u00B0C");
+            if (!u.isNull("humidity_pct") && u.optInt("humidity_pct") > 0) sb.append("    Humidity ").append(u.optInt("humidity_pct")).append("%");
+            else if (!u.isNull("humidity_level")) sb.append("    Humidity ").append(u.optInt("humidity_level")).append(" / 5");
             boolean drying = u.optBoolean("drying");
             if (drying) {
                 int m = u.optInt("dry_min_left");
-                sb.append("\nDrying \u00B7 ").append(m / 60).append("h ").append(String.format("%02d", m % 60)).append("m left");
+                sb.append("\nDrying, ").append(m / 60).append("h ").append(String.format("%02d", m % 60)).append("m left");
             }
             TextView ut = Ui.text(c, sb.toString(), 13, drying ? Ui.ACCENT : Ui.TEXT, drying);
-            ut.setTypeface(Ui.MONO, drying ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
             ut.setPadding(0, Ui.dp(c, 8), 0, 0);
             amsList.addView(ut);
         }
@@ -842,21 +843,19 @@ public class ControlsActivity extends Activity {
                     t.optBoolean("active") ? Ui.ACCENT : 0, 10));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.topMargin = Ui.dp(c, 8);
-            View sw = new View(c);
-            GradientDrawable g = new GradientDrawable();
-            g.setShape(GradientDrawable.OVAL);
-            int col = Ui.SURFACE;
-            try { if (!t.isNull("color")) col = Color.parseColor(t.optString("color")); } catch (Exception ignored) { }
-            g.setColor(col);
-            g.setStroke(Ui.dp(c, 1), Ui.LINE);
-            sw.setBackground(g);
-            r.addView(sw, new LinearLayout.LayoutParams(Ui.dp(c, 22), Ui.dp(c, 22)));
+            r.addView(Ui.reel(c, t.optString("color"), t.isNull("remain") ? -1 : t.optInt("remain"), t.optBoolean("empty"), 34));
             boolean empty = t.optBoolean("empty");
-            String name = empty ? "Empty" : (t.optString("type") + (t.optString("name").isEmpty() ? "" : " · " + t.optString("name")));
-            TextView nm = Ui.text(c, "Slot " + t.optInt("tray") + "   " + name, 14, empty ? Ui.MUTED : Ui.TEXT, false);
-            nm.setPadding(Ui.dp(c, 10), 0, 0, 0);
+            String tn = t.optString("name"), tt = t.optString("type");
+            String name = empty ? "Empty" : tn.isEmpty() ? tt : tn.toUpperCase().startsWith(tt.toUpperCase()) ? tn : tt + ", " + tn;
+            TextView nm = Ui.text(c, name + "\n" + Ui.amsName(t.optInt("unit")) + ", slot " + t.optInt("tray"), 14, empty ? Ui.MUTED : Ui.TEXT, false);
+            nm.setPadding(Ui.dp(c, 12), 0, 0, 0);
+            android.text.SpannableString sp = new android.text.SpannableString(nm.getText());
+            int nl = sp.toString().indexOf('\n');
+            sp.setSpan(new android.text.style.ForegroundColorSpan(Ui.MUTED), nl, sp.length(), 0);
+            sp.setSpan(new android.text.style.RelativeSizeSpan(.88f), nl, sp.length(), 0);
+            nm.setText(sp);
             r.addView(nm, Ui.weight(1));
-            String right = t.optBoolean("active") ? "LOADED" : (t.isNull("remain") || t.optInt("remain") < 0 ? "" : t.optInt("remain") + "%");
+            String right = t.optBoolean("active") ? "In use" : (t.isNull("remain") || t.optInt("remain") < 0 ? "" : t.optInt("remain") + "% left");
             TextView rm = mono(right);
             rm.setTextColor(t.optBoolean("active") ? Ui.ACCENT : Ui.MUTED);
             r.addView(rm);
@@ -902,7 +901,7 @@ public class ControlsActivity extends Activity {
         }
         items.add("Set filament type & color");
         acts.add(new Runnable() { public void run() { editSlot(t); } });
-        items.add("Pressure advance (K)" + (t.isNull("k") || t.optDouble("k", -1) < 0 ? "" : String.format(java.util.Locale.US, "  \u00B7  %.3f", t.optDouble("k"))));
+        items.add("Pressure advance (K)" + (t.isNull("k") || t.optDouble("k", -1) < 0 ? "" : String.format(java.util.Locale.US, ", %.3f", t.optDouble("k"))));
         acts.add(new Runnable() { public void run() { PaDialog.show(ControlsActivity.this, t, null); } });
         if (slot != 254) {
             items.add("Re-read RFID tag");
@@ -910,8 +909,8 @@ public class ControlsActivity extends Activity {
                 send("{\"action\":\"ams_rfid\",\"slot\":" + slot + "}", "Reading tag...");
             } });
         }
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle(slot == 254 ? "External spool" : Ui.amsName(t.optInt("unit")) + " \u00B7 slot " + t.optInt("tray"))
+        new AlertDialog.Builder(this, R.style.Dlg)
+                .setTitle(slot == 254 ? "External spool" : Ui.amsName(t.optInt("unit")) + ", slot " + t.optInt("tray"))
                 .setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) { acts.get(w).run(); }
                 }).show();
@@ -1094,7 +1093,7 @@ public class ControlsActivity extends Activity {
 
         ScrollView sv = new ScrollView(c);
         sv.addView(box);
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        new AlertDialog.Builder(this, R.style.Dlg)
                 .setTitle(t.optInt("slot") == 254 ? "External spool" : "AMS slot " + t.optInt("tray"))
                 .setView(sv)
                 .setNegativeButton("Cancel", null)
@@ -1138,7 +1137,7 @@ public class ControlsActivity extends Activity {
         ScrollView sv = new ScrollView(c);
         sv.addView(list);
         box.addView(sv, new LinearLayout.LayoutParams(-1, Ui.dp(c, 380)));
-        final AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        final AlertDialog dlg = new AlertDialog.Builder(this, R.style.Dlg)
                 .setTitle("Choose material").setView(box).setNegativeButton("Cancel", null).create();
         final Runnable fill = new Runnable() { public void run() {
             list.removeAllViews();
@@ -1154,7 +1153,7 @@ public class ControlsActivity extends Activity {
                     list.addView(h);
                 }
                 final int idx = i;
-                list.addView(pickRow(r[1], r[2] + " \u00B7 " + r[3] + "\u2013" + r[4] + "\u00B0C", new View.OnClickListener() {
+                list.addView(pickRow(r[1], r[2] + ", " + r[3] + "\u2013" + r[4] + "\u00B0C", new View.OnClickListener() {
                     public void onClick(View v) { dlg.dismiss(); done.picked(idx); }
                 }));
             }

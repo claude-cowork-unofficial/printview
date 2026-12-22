@@ -72,6 +72,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         builtInPairing();
+        if (Api.lan(this).isEmpty() && !Api.paired(this)) findPi();
         Window w = getWindow();
         w.setStatusBarColor(Ui.BG);
         w.setNavigationBarColor(Ui.BG);
@@ -119,6 +120,7 @@ public class MainActivity extends Activity {
 
     private void clearViews() {
         ui.removeCallbacks(hideOverlay);
+        boat = null;
         dots = banner = pill = age = job = pct = remain = eta = layer = nozzle = bed = watchState = modelLine = serverLine = null;
         events = null;
         cam = lightBtn = null;
@@ -158,6 +160,12 @@ public class MainActivity extends Activity {
         titleCol.setOrientation(LinearLayout.VERTICAL);
         TextView title = Ui.text(c, "PrintView", 26, Ui.TEXT, true);
         titleView = title;
+        egg(title, "boat", 7, new Runnable() { public void run() {
+            boolean on = !Api.prefs(MainActivity.this).getBoolean("boat", false);
+            Api.prefs(MainActivity.this).edit().putBoolean("boat", on).apply();
+            toast(on ? "The tugboat is on duty" : "The tugboat went home");
+            if (status != null) render(status);
+        } });
         title.setLetterSpacing(-0.01f);
         titleCol.addView(title);
         dots = Ui.text(c, "Connecting...", 12.5f, Ui.MUTED, false);
@@ -173,6 +181,7 @@ public class MainActivity extends Activity {
         banner.setBackground(Ui.box(c, Color.parseColor("#2b1514"), 0, 16));
         banner.setPadding(p, Ui.dp(c, 12), p, Ui.dp(c, 12));
         banner.setVisibility(View.GONE);
+        banner.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { if (failures > 1) findPi(); } });
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
         bl.topMargin = Ui.dp(c, 12);
         root.addView(banner, bl);
@@ -185,7 +194,7 @@ public class MainActivity extends Activity {
                 super.onMeasure(wSpec, MeasureSpec.makeMeasureSpec(width * 9 / 16, MeasureSpec.EXACTLY));
             }
         };
-        camBox.setBackground(Ui.box(c, Color.BLACK, 0, 22));
+        camBox.setBackground(Ui.box(c, Color.BLACK, 0, 16));
         camBox.setClipToOutline(true);
         LinearLayout.LayoutParams camLp = new LinearLayout.LayoutParams(-1, -2);
         camLp.topMargin = Ui.dp(c, 14);
@@ -204,13 +213,15 @@ public class MainActivity extends Activity {
         // print status
         LinearLayout st = Ui.card(c);
         st.setPadding(Ui.dp(c, 18), Ui.dp(c, 18), Ui.dp(c, 18), Ui.dp(c, 18));
-        job = Ui.text(c, "No active print", 15, Ui.MUTED, true);
+        job = Ui.text(c, "No active print", 16, Ui.MUTED, true);
         job.setSingleLine(true);
         job.setEllipsize(TextUtils.TruncateAt.END);
         st.addView(job);
         LinearLayout big = Ui.row(c);
         big.setGravity(Gravity.BOTTOM);
-        pct = Ui.num(c, "--%", 54, Ui.TEXT, Ui.LIGHT);
+        pct = Ui.num(c, "--%", 48, Ui.TEXT, android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD));
+        pct.setLetterSpacing(-0.03f);
+        egg(pct, "pct", 3, new Runnable() { public void run() { if (status != null) toast(Fun.quip(status.optJSONObject("printer"))); } });
         big.addView(pct, Ui.weight(1));
         LinearLayout etaCol = new LinearLayout(c);
         etaCol.setOrientation(LinearLayout.VERTICAL);
@@ -227,6 +238,13 @@ public class MainActivity extends Activity {
         st.addView(big);
         st.addView(Ui.space(c, 12));
         progress = Ui.bar(c, Ui.ACCENT);
+        progress.setLayoutParams(new LinearLayout.LayoutParams(-1, Ui.dp(c, 10)));
+        boat = new Fun.Boat(c);
+        boat.setVisibility(View.GONE);
+        LinearLayout.LayoutParams btl = new LinearLayout.LayoutParams(-1, Ui.dp(c, 30));
+        btl.topMargin = -Ui.dp(c, 24);
+        btl.bottomMargin = -Ui.dp(c, 4);
+        st.addView(boat, btl);
         st.addView(progress);
         st.addView(Ui.space(c, 16));
         LinearLayout stats = Ui.row(c);
@@ -256,101 +274,50 @@ public class MainActivity extends Activity {
         nextBtn.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { startNext(); } });
         wireMainButtons();
 
-        // shortcuts
-        String[][] nav = {{"Controls", "Speed, temps, AMS", "sliders", "controls"},
-                {"Current job", "Preview, skip objects", "layers", "job"},
-                {"Print from SD", "Start a sliced file", "sd", "files"},
-                {"Timelapses", "Watch and save", "film", "timelapses"}};
-        for (int i = 0; i < nav.length; i += 2) {
-            LinearLayout nr = Ui.row(c);
-            for (int k = i; k < i + 2; k++) {
-                final String target = nav[k][3];
-                View tile = tile(nav[k][0], nav[k][1], nav[k][2]);
-                tile.setOnClickListener(new View.OnClickListener() {
-                    public void onClick(View v) {
-                        Class<?> cls = target.equals("controls") ? ControlsActivity.class : target.equals("job") ? JobActivity.class
-                                : target.equals("files") ? FilesActivity.class : TimelapseActivity.class;
-                        startActivity(new Intent(MainActivity.this, cls));
-                    }
-                });
-                LinearLayout.LayoutParams nl = Ui.weight(1);
-                if (k > i) nl.leftMargin = Ui.dp(c, 10);
-                nr.addView(tile, nl);
-            }
-            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
-            rl.topMargin = Ui.dp(c, i == 0 ? 12 : 10);
-            root.addView(nr, rl);
+        // the four things used most, then everything else as one compact list
+        LinearLayout quick = Ui.row(c);
+        Object[][] q = {{"Files", "sd", FilesActivity.class}, {"Controls", "sliders", ControlsActivity.class},
+                {"Spools", "spool", SpoolsActivity.class}, {"Videos", "film", TimelapseActivity.class}};
+        for (int i = 0; i < q.length; i++) {
+            LinearLayout t = new LinearLayout(c);
+            t.setOrientation(LinearLayout.VERTICAL);
+            t.setGravity(Gravity.CENTER);
+            t.setBackground(Ui.press(c, Ui.SURFACE, 0, 16));
+            t.setPadding(0, Ui.dp(c, 14), 0, Ui.dp(c, 12));
+            ImageView ic = new ImageView(c);
+            ic.setImageDrawable(Icons.of(c, (String) q[i][1], Ui.ACCENT, 26));
+            t.addView(ic);
+            TextView tx = Ui.text(c, (String) q[i][0], 13.5f, Ui.TEXT, true);
+            tx.setPadding(0, Ui.dp(c, 8), 0, 0);
+            tx.setGravity(Gravity.CENTER);
+            t.addView(tx);
+            open(t, (Class<?>) q[i][2]);
+            LinearLayout.LayoutParams ql = Ui.weight(1);
+            if (i > 0) ql.leftMargin = Ui.dp(c, 8);
+            quick.addView(t, ql);
         }
+        LinearLayout.LayoutParams qrl = new LinearLayout.LayoutParams(-1, -2);
+        qrl.topMargin = Ui.dp(c, 12);
+        root.addView(quick, qrl);
 
-        View cmdTile = tile("Command center", "Web link: freeze, code, who's on", "shield");
-        cmdTile.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(MainActivity.this, CommandActivity.class)); }
-        });
-        LinearLayout.LayoutParams ctl2 = new LinearLayout.LayoutParams(-1, -2);
-        ctl2.topMargin = Ui.dp(c, 10);
-        root.addView(cmdTile, ctl2);
-
-        View strTile = tile("Data streams", "Live Arduino, printer and web traffic", "layers");
-        strTile.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(MainActivity.this, StreamActivity.class)); }
-        });
-        LinearLayout.LayoutParams stl = new LinearLayout.LayoutParams(-1, -2);
-        stl.topMargin = Ui.dp(c, 10);
-        root.addView(strTile, stl);
-
-        View schTile = tile("Scheduled & queue", "What's set to start later, and the print queue", "layers");
-        schTile.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(MainActivity.this, ScheduleActivity.class)); }
-        });
-        LinearLayout.LayoutParams scl = new LinearLayout.LayoutParams(-1, -2);
-        scl.topMargin = Ui.dp(c, 10);
-        root.addView(schTile, scl);
-
-        View hisTile = tile("Print history", "Every print with its final photo, weekly summary", "layers");
-        hisTile.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(MainActivity.this, HistoryActivity.class)); }
-        });
-        LinearLayout.LayoutParams hil = new LinearLayout.LayoutParams(-1, -2);
-        hil.topMargin = Ui.dp(c, 10);
-        root.addView(hisTile, hil);
-
-
-        View staTile = tile("Stats", "Success rate, hours, filament, cost, estimates", "layers");
-        staTile.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(MainActivity.this, StatsActivity.class)); }
-        });
-        LinearLayout.LayoutParams stl3 = new LinearLayout.LayoutParams(-1, -2);
-        stl3.topMargin = Ui.dp(c, 10);
-        root.addView(staTile, stl3);
-
-        View spoTile = tile("Spools and prices", "Grams left on each spool, price per kg", "layers");
-        spoTile.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(MainActivity.this, SpoolsActivity.class)); }
-        });
-        LinearLayout.LayoutParams spl3 = new LinearLayout.LayoutParams(-1, -2);
-        spl3.topMargin = Ui.dp(c, 10);
-        root.addView(spoTile, spl3);
-
-        View setTile = tile("Settings", "Printer name, quiet hours, after a print, Pi fan", "gear");
-        setTile.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(MainActivity.this, SettingsActivity.class)); }
-        });
-        LinearLayout.LayoutParams sel3 = new LinearLayout.LayoutParams(-1, -2);
-        sel3.topMargin = Ui.dp(c, 10);
-        root.addView(setTile, sel3);
-
-        View vfxTile = tile("Video settings", "Colors, greyscale, invert, flip, zoom", "layers");
-        vfxTile.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { startActivity(new Intent(MainActivity.this, VideoFxActivity.class)); }
-        });
-        LinearLayout.LayoutParams vfl = new LinearLayout.LayoutParams(-1, -2);
-        vfl.topMargin = Ui.dp(c, 10);
-        root.addView(vfxTile, vfl);
+        LinearLayout menu = Ui.card(c);
+        menu.setPadding(Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6), Ui.dp(c, 6));
+        item(menu, "Current job", "See the plate, skip objects", "layers", JobActivity.class);
+        item(menu, "Queue and schedule", "What prints next, and when", "clock", ScheduleActivity.class);
+        item(menu, "Print history", "Every print with its photo", "history", HistoryActivity.class);
+        item(menu, "Stats", "Success rate, hours, cost", "chart", StatsActivity.class);
+        item(menu, "Web link", "Freeze, codes, who's on", "shield", CommandActivity.class);
+        item(menu, "Data streams", "Live printer and web traffic", "pulse", StreamActivity.class);
+        item(menu, "Video look", "Colors, flip, zoom", "eye", VideoFxActivity.class);
+        item(menu, "Settings", "Name, quiet hours, Pi fan", "gear", SettingsActivity.class);
+        root.addView(menu);
 
         // spaghetti watch
         LinearLayout sp = Ui.card(c);
         LinearLayout spHead = Ui.row(c);
-        spHead.addView(Ui.heading(c, "Spaghetti watch"), Ui.weight(1));
+        TextView spT = Ui.heading(c, "Spaghetti watch");
+        egg(spT, "spag", 5, new Runnable() { public void run() { toast("Spaghetti detected. Dinner is ready."); Fun.spaghetti(MainActivity.this); } });
+        spHead.addView(spT, Ui.weight(1));
         watchState = chip("-", Ui.MUTED);
         spHead.addView(watchState);
         sp.addView(spHead);
@@ -461,14 +428,12 @@ public class MainActivity extends Activity {
     private void addCamOverlays(FrameLayout box, boolean big) {
         Context c = this;
         int m = Ui.dp(c, big ? 20 : 12);
-        pill = Ui.text(c, "CONNECTING", 11.5f, Ui.TEXT, true);
-        pill.setLetterSpacing(0.08f);
+        pill = Ui.text(c, "Connecting", 13, Ui.TEXT, true);
         pill.setBackground(Ui.box(c, Color.parseColor("#b3000000"), 0, 99));
         pill.setPadding(Ui.dp(c, 11), Ui.dp(c, 6), Ui.dp(c, 12), Ui.dp(c, 6));
         FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
         pl.setMargins(m, m, 0, 0);
-        age = Ui.text(c, "", 11, Ui.TEXT, true);
-        age.setLetterSpacing(0.08f);
+        age = Ui.text(c, "", 13, Ui.TEXT, true);
         age.setBackground(Ui.box(c, Color.parseColor("#b3000000"), 0, 99));
         age.setPadding(Ui.dp(c, 10), Ui.dp(c, 6), Ui.dp(c, 10), Ui.dp(c, 6));
         if (!big) {
@@ -503,29 +468,34 @@ public class MainActivity extends Activity {
         }
     }
 
-    private View tile(String title, String sub, String icon) {
+    private void open(View v, final Class<?> cls) {
+        v.setClickable(true);
+        v.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) { startActivity(new Intent(MainActivity.this, cls)); }
+        });
+    }
+
+    private void item(LinearLayout menu, String title, String sub, String icon, Class<?> cls) {
         Context c = this;
-        LinearLayout t = new LinearLayout(c);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.setBackground(Ui.press(c, Ui.SURFACE, 0, 20));
-        t.setPadding(Ui.dp(c, 16), Ui.dp(c, 16), Ui.dp(c, 12), Ui.dp(c, 16));
-        t.setClickable(true);
+        LinearLayout r = Ui.row(c);
+        r.setBackground(Ui.press(c, Ui.SURFACE, 0, 12));
+        r.setPadding(Ui.dp(c, 12), Ui.dp(c, 10), Ui.dp(c, 10), Ui.dp(c, 10));
         ImageView ic = new ImageView(c);
-        ic.setImageDrawable(Icons.of(c, icon, Ui.ACCENT, 20));
-        ic.setBackground(Ui.box(c, Ui.alpha(Ui.ACCENT, 0.12f), 0, 12));
-        int s = Ui.dp(c, 38);
-        ic.setScaleType(ImageView.ScaleType.CENTER);
-        t.addView(ic, new LinearLayout.LayoutParams(s, s));
-        TextView tt = Ui.text(c, title, 15, Ui.TEXT, true);
-        tt.setPadding(0, Ui.dp(c, 12), 0, 0);
-        tt.setSingleLine(true);
-        t.addView(tt);
-        TextView ts = Ui.text(c, sub, 12, Ui.MUTED, false);
-        ts.setPadding(0, Ui.dp(c, 3), 0, 0);
-        ts.setSingleLine(true);
-        ts.setEllipsize(TextUtils.TruncateAt.END);
-        t.addView(ts);
-        return t;
+        ic.setImageDrawable(Icons.of(c, icon, Ui.ACCENT, 22));
+        r.addView(ic);
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(Ui.dp(c, 16), 0, 0, 0);
+        col.addView(Ui.text(c, title, 15.5f, Ui.TEXT, true));
+        TextView ts = Ui.text(c, sub, 13, Ui.MUTED, false);
+        ts.setPadding(0, Ui.dp(c, 2), 0, 0);
+        col.addView(ts);
+        r.addView(col, Ui.weight(1));
+        ImageView ch = new ImageView(c);
+        ch.setImageDrawable(Icons.of(c, "chev_r", Ui.FAINT, 16));
+        r.addView(ch);
+        open(r, cls);
+        menu.addView(r);
     }
 
     private TextView chip(String s, int color) {
@@ -549,16 +519,20 @@ public class MainActivity extends Activity {
         Context c = this;
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(Ui.box(c, Ui.SURFACE2, 0, 14));
-        box.setPadding(Ui.dp(c, 12), Ui.dp(c, 10), Ui.dp(c, 10), Ui.dp(c, 10));
-        TextView l = Ui.text(c, label, 12, Ui.MUTED, false);
+        if (parent.getChildCount() > 0) {
+            View ln = new View(c);
+            ln.setBackgroundColor(Ui.LINE);
+            LinearLayout.LayoutParams lnl = new LinearLayout.LayoutParams(Ui.dp(c, 1), Ui.dp(c, 36));
+            lnl.rightMargin = Ui.dp(c, 14);
+            parent.addView(ln, lnl);
+        }
+        TextView l = Ui.text(c, label, 13, Ui.MUTED, false);
         box.addView(l);
         TextView v = Ui.num(c, "--", 17, Ui.TEXT, Ui.MEDIUM);
         v.setPadding(0, Ui.dp(c, 4), 0, 0);
         v.setSingleLine(true);
         box.addView(v);
         LinearLayout.LayoutParams lp = Ui.weight(1);
-        if (parent.getChildCount() > 0) lp.leftMargin = Ui.dp(c, 8);
         parent.addView(box, lp);
         return v;
     }
@@ -814,7 +788,7 @@ public class MainActivity extends Activity {
 
     private void startNext() {
         if (nextName == null) return;
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        new android.app.AlertDialog.Builder(this, R.style.Dlg)
                 .setTitle("Start the next print?")
                 .setMessage(nextName + "\n\nThe Pi checks the plate and the spools first.")
                 .setNegativeButton("Cancel", null)
@@ -847,7 +821,7 @@ public class MainActivity extends Activity {
                     sb.append("- ").append(x.isEmpty() ? x : Character.toUpperCase(x.charAt(0)) + x.substring(1)).append('\n');
                 }
                 if (fpf.optBoolean("photo")) sb.append("\nThe photo is in Controls > Clear-plate check.");
-                new android.app.AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
+                new android.app.AlertDialog.Builder(MainActivity.this, R.style.Dlg)
                         .setTitle("Check before starting").setMessage(sb.toString().trim())
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton("Start anyway", new android.content.DialogInterface.OnClickListener() {
@@ -892,9 +866,9 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ render
     private static final String[][] STATES = {
-            {"RUNNING", "PRINTING", "#34d399"}, {"PAUSE", "PAUSED", "#ffb224"}, {"PREPARE", "PREPARING", "#60a5fa"},
-            {"SLICING", "PREPARING", "#60a5fa"}, {"FINISH", "FINISHED", "#34d399"}, {"FAILED", "STOPPED", "#ff5d55"},
-            {"IDLE", "IDLE", "#8d929b"}};
+            {"RUNNING", "Printing", "#34d399"}, {"PAUSE", "Paused", "#ffb224"}, {"PREPARE", "Preparing", "#60a5fa"},
+            {"SLICING", "Preparing", "#60a5fa"}, {"FINISH", "Finished", "#34d399"}, {"FAILED", "Stopped", "#ff5d55"},
+            {"IDLE", "Idle", "#a9b0b7"}};
 
     private void offline(String err) {
         failures++;
@@ -907,9 +881,10 @@ public class MainActivity extends Activity {
             banner.setVisibility(View.VISIBLE);
             banner.setText(Api.paired(this)
                     ? "Can't reach your Pi, at home or remotely. Check it's powered on and online. (" + err + ")"
-                    : "Can't reach PrintWatch at " + Api.lan(this) + ".\nOpen the app once on your home Wi-Fi so it can pair for remote access. (" + err + ")");
+                    : (finding ? "Looking for your Pi on this Wi-Fi..." : Api.lan(this).isEmpty() ? "No Pi set up yet. Join your home Wi-Fi and tap here to find it, or tap the gear and type its address."
+                    : "Can't reach your Pi at " + Api.lan(this).replace("http://", "") + ". Tap here to look for it on this Wi-Fi."));
         }
-        pill.setText("●  OFFLINE");
+        pill.setText("●  Offline");
         pill.setTextColor(Ui.DANGER);
         dim(pauseBtn, false);
         dim(stopBtn, false);
@@ -943,7 +918,7 @@ public class MainActivity extends Activity {
         }
         if (dots != null) {
             String where = Api.modeLabel(this).startsWith("Away") ? "Away" : "Home";
-            dots.setText(pc && cc ? "●  Connected · " + where
+            dots.setText(pc && cc ? "●  Online, " + where.toLowerCase()
                     : "●  " + (pc ? "Camera offline" : cc ? "Printer offline" : "Printer and camera offline"));
             dots.setTextColor(pc && cc ? Ui.OK : Ui.DANGER);
         }
@@ -977,7 +952,7 @@ public class MainActivity extends Activity {
         }
 
         String state = p.optString("state", "UNKNOWN");
-        String label = pc ? state : "OFFLINE";
+        String label = pc ? state : "Printer offline";
         int col = Ui.FAINT;
         for (String[] st : STATES) if (st[0].equals(state) && pc) { label = st[1]; col = Color.parseColor(st[2]); }
         pill.setText("●  " + label);
@@ -991,8 +966,10 @@ public class MainActivity extends Activity {
         int percent = p.optInt("percent", 0);
         pct.setText(hasPct ? percent + "%" : "--%");
         progress.setProgress(hasPct ? percent * 10 : 0);
+        int fil = Ui.filament(p);
         progress.setProgressTintList(android.content.res.ColorStateList.valueOf(
-                state.equals("FAILED") ? Ui.DANGER : state.equals("FINISH") ? Ui.OK : Ui.ACCENT));
+                state.equals("FAILED") ? Ui.DANGER : state.equals("FINISH") ? Ui.OK : fil != 0 ? fil : Ui.ACCENT));
+        eggs(p, state, hasPct ? percent : -1);
         double rem = p.isNull("remaining_min") ? -1 : p.optDouble("remaining_min", -1);
         JSONObject pr = s.optJSONObject("predict");
         boolean smart = pr != null && pr.has("done_at");
@@ -1011,7 +988,7 @@ public class MainActivity extends Activity {
         JSONObject bcs = s.optJSONObject("bedctl");
         boolean heating = bcs != null && bcs.optBoolean("enabled") && "close".equals(bcs.optString("state"));
         boolean bcOn = bcs != null && bcs.optBoolean("enabled");
-        bed.setText(temp(p, "bed", "bed_target") + (bcOn ? (heating ? " \uD83D\uDD25" : " \uD83E\uDDCA") : ""));
+        bed.setText(temp(p, "bed", "bed_target") + (bcOn ? (heating ? ", heating" : "") : ""));
 
         if (state.equals("PAUSE")) styleMain("Resume", Ui.OK, "resume", pc);
         else styleMain("Pause", Ui.ACCENT, "pause", pc && state.equals("RUNNING"));
@@ -1021,7 +998,7 @@ public class MainActivity extends Activity {
 
         double age_s = cm.isNull("frame_age_s") ? -1 : cm.optDouble("frame_age_s", -1);
         boolean live = cc && age_s >= 0 && age_s < 4;
-        age.setText(cc && age_s >= 0 ? (live ? "● LIVE" : Math.round(age_s) + "s ago") : "");
+        age.setText(cc && age_s >= 0 ? (live ? "● Live" : Math.round(age_s) + "s ago") : "");
         age.setTextColor(live ? Color.parseColor("#ff6b63") : Ui.TEXT);
         age.setVisibility(age.getText().length() > 0 ? View.VISIBLE : View.GONE);
 
@@ -1044,7 +1021,7 @@ public class MainActivity extends Activity {
         else if (!state.equals("RUNNING")) ws = state.equals("PAUSE") ? "Paused" : "Idle";
         else if (d.optBoolean("acted")) { ws = "Failure flagged"; wc = Ui.DANGER; }
         else if (warm > 0) ws = "Warming up " + warm / 60 + ":" + String.format("%02d", warm % 60);
-        else { ws = "Watching" + (d.isNull("infer_ms") || theater ? "" : " · " + d.optInt("infer_ms") + " ms"); wc = risk; }
+        else { ws = "Watching" + (d.isNull("infer_ms") || theater ? "" : ", " + d.optInt("infer_ms") + " ms"); wc = risk; }
         watchState.setText(theater ? (state.equals("RUNNING") ? "● Spaghetti watch: " + ws.toLowerCase() : "") : ws);
         watchState.setTextColor(wc);
 
@@ -1057,8 +1034,8 @@ public class MainActivity extends Activity {
         if (tr != null && modelLine != null) {
             int review = tr.optInt("review", 0);
             String sum = tr.isNull("summary") ? null : tr.optString("summary");
-            modelLine.setText((custom ? "Your model is in charge" + (sum != null ? " · " + sum : "")
-                    : tr.optBoolean("trained") ? "Obico stock (your model is off)" : "Obico stock · label prints to train yours")
+            modelLine.setText((custom ? "Your model is in charge" + (sum != null ? ", " + sum : "")
+                    : tr.optBoolean("trained") ? "Obico stock (your model is off)" : "Obico stock, label prints to train yours")
                     + (review > 0 ? "\n" + review + " print" + (review == 1 ? "" : "s") + " to review" : ""));
         }
 
@@ -1111,7 +1088,7 @@ public class MainActivity extends Activity {
     private void styleMain(String text, int color, String action, boolean enabled) {
         pauseBtn.setText(text);
         pauseBtn.setTag(action);
-        pauseBtn.setBackground(Ui.press(this, color, 0, 16));
+        pauseBtn.setBackground(Ui.press(this, color, 0, 12));
         int fg = Color.parseColor("#1a1206");
         pauseBtn.setTextColor(fg);
         Ui.icon(pauseBtn, action.equals("resume") ? "play" : "pause", fg);
@@ -1141,7 +1118,7 @@ public class MainActivity extends Activity {
                     JSONObject j = new JSONObject(r.text());
                     msg = j.optBoolean("ok") ? label(action) : "Failed: " + j.optString("error", "HTTP " + r.code);
                 } catch (Exception e) {
-                    msg = "Can't reach PrintWatch";
+                    msg = "Can't reach your Pi";
                 }
                 final String m = msg;
                 ui.post(new Runnable() {
@@ -1180,7 +1157,7 @@ public class MainActivity extends Activity {
     }
 
     private void confirmStop() {
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        new AlertDialog.Builder(this, R.style.Dlg)
                 .setTitle("Stop this print?")
                 .setMessage("This cancels the job on the printer. It can't be resumed.")
                 .setNegativeButton("Cancel", null)
@@ -1196,6 +1173,13 @@ public class MainActivity extends Activity {
     /** A private build can carry a pairing code (assets/pairing.txt, never in the public repo): use it once,
      *  so the app works away from home right after installing. */
     private void builtInPairing() {
+        if (Api.lan(this).isEmpty()) try {
+            java.io.InputStream h = getAssets().open("home.txt");
+            byte[] hb = new byte[100];
+            int hn = h.read(hb);
+            h.close();
+            if (hn > 0) Api.setBase(this, new String(hb, 0, hn, "UTF-8"));
+        } catch (Exception ignored) { }
         if (Api.paired(this) || Api.prefs(this).getBoolean("builtin_pair_used", false)) return;
         try {
             java.io.InputStream in = getAssets().open("pairing.txt");
@@ -1212,18 +1196,21 @@ public class MainActivity extends Activity {
         final EditText in = new EditText(this);
         in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         in.setText(Api.base(this));
+        in.setHint("192.168.1.50:8080");
         in.setSelectAllOnFocus(true);
         in.setTextColor(Ui.TEXT);
         FrameLayout f = new FrameLayout(this);
         int p = Ui.dp(this, 20);
         f.setPadding(p, Ui.dp(this, 8), p, 0);
         f.addView(in);
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("PrintWatch address")
+        new AlertDialog.Builder(this, R.style.Dlg)
+                .setTitle("Your Pi's address")
                 .setMessage("The Pi's address on your home Wi-Fi.\n\n" + remoteStatus())
                 .setView(f)
-                .setNegativeButton("Cancel", null)
-                .setNeutralButton("Re-pair", new DialogInterface.OnClickListener() {
+                .setNeutralButton("Find my Pi", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) { findPi(); }
+                })
+                .setNegativeButton("Re-pair", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) {
                         Api.forgetPairing(MainActivity.this);
                         toast("This phone will pair again next time it's on your home Wi-Fi");
@@ -1246,6 +1233,54 @@ public class MainActivity extends Activity {
                     }
                 })
                 .show();
+    }
+
+    private boolean finding;
+
+    /** Looks for the Pi on this Wi-Fi, so nobody has to type an address. */
+    private void findPi() {
+        if (finding) return;
+        finding = true;
+        toast("Looking for your Pi on this Wi-Fi...");
+        new Thread(new Runnable() { public void run() {
+            final String hit = Api.discover();
+            ui.post(new Runnable() { public void run() {
+                finding = false;
+                if (isFinishing()) return;
+                if (hit == null) { toast("No Pi found. Check that this phone is on the same Wi-Fi, then type the address with the gear."); return; }
+                Api.setBase(MainActivity.this, hit);
+                toast("Found your Pi at " + hit.replace("http://", ""));
+                etag = null; failures = 0;
+                if (banner != null) banner.setVisibility(View.GONE);
+                if (serverLine != null) serverLine.setText(Api.modeLabel(MainActivity.this));
+            } });
+        } }).start();
+    }
+
+    // ------------------------------------------------------------------ easter eggs (only on this screen, nothing goes to the printer)
+    private Fun.Boat boat;
+    private String lastState;
+    private int taps;
+    private long tapT;
+    private String tapKey = "";
+
+    private void egg(View v, final String key, final int n, final Runnable go) {
+        v.setOnClickListener(new View.OnClickListener() { public void onClick(View x) {
+            long now = System.currentTimeMillis();
+            taps = key.equals(tapKey) && now - tapT < 1500 ? taps + 1 : 1;
+            tapKey = key; tapT = now;
+            if (taps >= n) { taps = 0; go.run(); }
+        } });
+    }
+
+    private void eggs(JSONObject p, String state, int percent) {
+        if (boat != null) {
+            boolean on = Api.prefs(this).getBoolean("boat", false) && percent >= 0;
+            boat.setVisibility(on ? View.VISIBLE : View.GONE);
+            boat.at(percent);
+        }
+        if ("FINISH".equals(state) && lastState != null && !"FINISH".equals(lastState) && !"IDLE".equals(lastState)) Fun.confetti(this, p);
+        lastState = state;
     }
 
     private String remoteStatus() {

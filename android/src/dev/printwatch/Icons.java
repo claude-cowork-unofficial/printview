@@ -113,6 +113,25 @@ final class Icons extends Drawable {
                 cv.drawPath(p, stroke);
                 poly(cv, 8.5f, 12, 11, 14.5f, 15.5f, 9.5f);
                 break;
+            case "clock":
+                cv.drawCircle(12, 12, 8.5f, stroke); poly(cv, 12, 7.5f, 12, 12.3f, 15.2f, 14.2f);
+                break;
+            case "history":
+                cv.drawArc(new RectF(4, 4, 20, 20), 200, 320, false, stroke); poly(cv, 4, 4.5f, 4, 9.2f, 8.7f, 9.2f); poly(cv, 12, 8, 12, 12.3f, 15, 14);
+                break;
+            case "chart":
+                cv.drawLine(5, 20, 5, 13, stroke); cv.drawLine(12, 20, 12, 5, stroke); cv.drawLine(19, 20, 19, 9.5f, stroke);
+                break;
+            case "spool":
+                cv.drawCircle(12, 12, 9, stroke); cv.drawCircle(12, 12, 5.5f, stroke); cv.drawCircle(12, 12, 1.8f, stroke);
+                break;
+            case "eye":
+                p.moveTo(2.5f, 12); p.quadTo(7, 5.5f, 12, 5.5f); p.quadTo(17, 5.5f, 21.5f, 12); p.quadTo(17, 18.5f, 12, 18.5f); p.quadTo(7, 18.5f, 2.5f, 12); p.close();
+                cv.drawPath(p, stroke); cv.drawCircle(12, 12, 2.8f, stroke);
+                break;
+            case "pulse":
+                poly(cv, 2.5f, 12, 7, 12, 10, 5, 14, 19, 17, 12, 21.5f, 12);
+                break;
             case "chev_r":
                 poly(cv, 9, 5, 16, 12, 9, 19);
                 break;

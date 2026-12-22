@@ -34,7 +34,7 @@ import javax.net.ssl.X509TrustManager;
  * The app pairs itself automatically the first time it reaches the Pi on home Wi-Fi.
  */
 final class Api {
-    static final String DEFAULT = "http://10.0.0.43:8080";
+    static final String DEFAULT = "";      // found on the Wi-Fi (discover) or typed in once
     private static final Charset UTF8 = Charset.forName("UTF-8");
 
     private static volatile String mode;        // "lan" | "remote" | null
@@ -52,10 +52,49 @@ final class Api {
         return prefs(c).getString("server", DEFAULT);
     }
 
+    /** Asks every address on this phone's home network whether it is a PrintView Pi. Takes a few seconds; null if none. */
+    static String discover() {
+        final java.util.Set<String> nets = new java.util.LinkedHashSet<>();
+        try {
+            for (java.net.NetworkInterface n : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+                if (!n.isUp() || n.isLoopback()) continue;
+                for (java.net.InetAddress a : java.util.Collections.list(n.getInetAddresses()))
+                    if (a instanceof java.net.Inet4Address && a.isSiteLocalAddress())
+                        nets.add(a.getHostAddress().substring(0, a.getHostAddress().lastIndexOf('.') + 1));
+            }
+        } catch (Exception ignored) { }
+        final java.util.concurrent.atomic.AtomicReference<String> hit = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newFixedThreadPool(48);
+        for (final String net : nets) for (int i = 1; i < 255; i++) {
+            final String base = "http://" + net + i + ":8080";
+            ex.execute(new Runnable() { public void run() { if (hit.get() == null && isPi(base)) hit.compareAndSet(null, base); } });
+        }
+        ex.shutdown();
+        try { ex.awaitTermination(20, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
+        ex.shutdownNow();
+        return hit.get();
+    }
+
+    static boolean isPi(String base) {
+        HttpURLConnection h = null;
+        try {
+            h = (HttpURLConnection) new URL(base + "/api/ping").openConnection();
+            h.setConnectTimeout(1200);
+            h.setReadTimeout(2500);
+            if (h.getResponseCode() != 200) return false;
+            byte[] b = new byte[200];
+            int n = h.getInputStream().read(b);
+            return n > 0 && new JSONObject(new String(b, 0, n, UTF8)).has("remote");
+        } catch (Exception e) { return false; }
+        finally { if (h != null) h.disconnect(); }
+    }
+
     static void setBase(Context c, String url) {
         url = url.trim();
+        if (url.isEmpty()) return;
         if (!url.startsWith("http://") && !url.startsWith("https://")) url = "http://" + url;
         while (url.endsWith("/")) url = url.substring(0, url.length() - 1);
+        if (url.startsWith("http://") && url.indexOf(':', 7) < 0) url += ":8080";      // only the IP was typed
         prefs(c).edit().putString("server", url).apply();
         reset();
     }
@@ -105,8 +144,8 @@ final class Api {
     }
 
     static String modeLabel(Context c) {
-        if ("remote".equals(mode)) return "Away · encrypted · " + prefs(c).getString("rhost", "?");
-        if ("lan".equals(mode)) return "Home Wi-Fi · " + lan(c).replace("http://", "");
+        if ("remote".equals(mode)) return "Away from home, encrypted";
+        if ("lan".equals(mode)) return "Home Wi-Fi, " + lan(c).replace("http://", "");
         return "Connecting...";
     }
 

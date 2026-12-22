@@ -41,7 +41,7 @@ public class Viewer3DActivity extends Base {
         bk.setContentDescription("Back");
         bk.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { finish(); } });
         head.addView(bk, new LinearLayout.LayoutParams(Ui.dp(c, 42), Ui.dp(c, 42)));
-        TextView t = Ui.text(c, getIntent().getStringExtra("title") + " · plate " + plate, 20, Ui.TEXT, true);
+        TextView t = Ui.text(c, getIntent().getStringExtra("title") + ", plate " + plate, 20, Ui.TEXT, true);
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
         t.setPadding(Ui.dp(c, 12), 0, 0, 0);

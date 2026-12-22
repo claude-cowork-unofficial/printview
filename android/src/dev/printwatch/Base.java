@@ -63,10 +63,10 @@ abstract class Base extends Activity {
         root = new LinearLayout(c);
         root.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(c, 14);
-        root.setPadding(p, Ui.dp(c, 8), p, Ui.dp(c, 28));
+        root.setPadding(p, Ui.dp(c, 8), p, Ui.dp(c, showCamera() ? 130 : 28));   // room to scroll past the floating camera
         sv.addView(root);
         LinearLayout head = Ui.row(c);
-        head.setPadding(0, Ui.dp(c, 6), 0, Ui.dp(c, 4));
+        head.setPadding(0, Ui.dp(c, 6), 0, Ui.dp(c, 12));
         android.widget.ImageView bk = Ui.iconButton(c, "chev_l", Ui.TEXT, Ui.SURFACE);
         bk.setContentDescription(back);
         bk.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { finish(); } });
@@ -94,7 +94,7 @@ abstract class Base extends Activity {
                     String txt = r.text().trim();
                     j = new JSONObject(txt.startsWith("[") ? "{\"list\":" + txt + "}" : txt);
                     if (r.code != 200) { err = j.optString("error", "HTTP " + r.code); j = null; }
-                } catch (Exception e) { err = "Can't reach PrintWatch"; }
+                } catch (Exception e) { err = "Can't reach your Pi"; }
                 final JSONObject fj = j; final String fe = err;
                 ui.post(new Runnable() { public void run() { if (!isFinishing()) done.run(fj, fe); } });
             }
@@ -110,10 +110,10 @@ abstract class Base extends Activity {
                     try { j = new JSONObject(r.text()); }
                     catch (Exception notJson) {
                         err = (r.code == 404 || r.code == 405) ? "The Pi doesn't have this feature yet. Run the PrintView update on the Pi."
-                                                               : "PrintWatch answered HTTP " + r.code;
+                                                               : "The Pi answered HTTP " + r.code;
                     }
                     if (j != null && !j.optBoolean("ok", r.code == 200)) err = j.optString("error", "HTTP " + r.code);
-                } catch (Exception e) { err = "Can't reach PrintWatch"; }
+                } catch (Exception e) { err = "Can't reach your Pi"; }
                 final JSONObject fj = j; final String fe = err;
                 ui.post(new Runnable() { public void run() { if (!isFinishing()) done.run(fj, fe); } });
             }
@@ -142,7 +142,7 @@ abstract class Base extends Activity {
     }
 
     void confirm(String title, String msg, String ok, final Runnable action) {
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        new AlertDialog.Builder(this, R.style.Dlg)
                 .setTitle(title).setMessage(msg).setNegativeButton("Cancel", null)
                 .setPositiveButton(ok, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) { action.run(); }
@@ -151,6 +151,17 @@ abstract class Base extends Activity {
 
     void toast(String m) {
         Toast.makeText(this, m, Toast.LENGTH_SHORT).show();
+    }
+
+    /** Two small buttons side by side. */
+    LinearLayout pair(Button a, Button b) {
+        LinearLayout r = Ui.row(this);
+        for (Button x : new Button[]{a, b}) { x.setTextSize(14); x.setMinHeight(Ui.dp(this, 46)); x.setMinimumHeight(Ui.dp(this, 46)); }
+        LinearLayout.LayoutParams l = Ui.weight(1);
+        l.rightMargin = Ui.dp(this, 8);
+        r.addView(a, l);
+        r.addView(b, Ui.weight(1));
+        return r;
     }
 
     TextView note(LinearLayout parent, String s) {

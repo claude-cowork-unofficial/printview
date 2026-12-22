@@ -50,7 +50,7 @@ public class HistoryActivity extends Base {
     private LinearLayout row(JSONObject x) {
         Context c = this;
         LinearLayout r = Ui.row(c);
-        r.setBackground(Ui.box(c, Ui.SURFACE, Ui.LINE, 14));
+        r.setBackground(Ui.box(c, Ui.SURFACE, 0, 14));
         int pd = Ui.dp(c, 10);
         r.setPadding(pd, pd, pd, pd);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -64,13 +64,13 @@ public class HistoryActivity extends Base {
         info.setPadding(Ui.dp(c, 12), 0, 0, 0);
         info.addView(Ui.text(c, x.optString("job"), 15, Ui.TEXT, true));
         String when = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(x.optLong("end") * 1000L));
-        info.addView(Ui.text(c, when + " · " + Ui.mins(x.optDouble("minutes")), 12, Ui.MUTED, false));
+        info.addView(Ui.text(c, when + ", " + Ui.mins(x.optDouble("minutes")), 12, Ui.MUTED, false));
         boolean ok = "done".equals(x.optString("result"));
         info.addView(Ui.text(c, ok ? "Finished" : "Failed at " + x.optInt("percent") + "%" + (x.isNull("cause") || x.optString("cause").isEmpty() ? "" : ": " + x.optString("cause")),
                 12, ok ? Ui.OK : Ui.DANGER, false));
         if (x.optDouble("grams", 0) > 0) {
-            String cost = x.isNull("cost") || !x.has("cost") ? "" : " · " + cur + String.format(java.util.Locale.US, "%.2f", x.optDouble("cost"));
-            info.addView(Ui.text(c, Math.round(x.optDouble("grams")) + " g · " + x.optDouble("meters") + " m" + cost, 12, Ui.MUTED, false));
+            String cost = x.isNull("cost") || !x.has("cost") ? "" : ", " + cur + String.format(java.util.Locale.US, "%.2f", x.optDouble("cost"));
+            info.addView(Ui.text(c, Math.round(x.optDouble("grams")) + " g, " + x.optDouble("meters") + " m" + cost, 12, Ui.MUTED, false));
         }
         if (ok && x.optInt("est_minutes") > 0)
             info.addView(Ui.text(c, "Estimated " + Ui.mins(x.optDouble("est_minutes")) + ", took " + Ui.mins(x.optDouble("print_minutes", x.optDouble("minutes")))
@@ -124,7 +124,7 @@ public class HistoryActivity extends Base {
         e.setTextColor(Ui.TEXT);
         e.setHintTextColor(Ui.FAINT);
         v.addView(e);
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        new android.app.AlertDialog.Builder(this, R.style.Dlg)
                 .setTitle(x.optString("job")).setView(v).setNegativeButton("Cancel", null)
                 .setPositiveButton("Save", new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int w) {

@@ -72,7 +72,7 @@ public class StartActivity extends Base {
         plateRow = Ui.row(c);
         p.addView(plateRow);
         FrameLayout box = new FrameLayout(c);
-        box.setBackground(Ui.box(c, Color.BLACK, Ui.LINE, 16));
+        box.setBackground(Ui.box(c, Color.BLACK, 0, 16));
         box.setClipToOutline(true);
         img = new ImageView(c);
         img.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -98,7 +98,6 @@ public class StartActivity extends Base {
         bl.topMargin = Ui.dp(c, 10);
         p.addView(box, bl);
         meta = Ui.text(c, "", 13, Ui.MUTED, false);
-        meta.setTypeface(Ui.MONO);
         meta.setPadding(0, Ui.dp(c, 8), 0, 0);
         p.addView(meta);
 
@@ -236,9 +235,9 @@ public class StartActivity extends Base {
         int s = pl.optInt("seconds");
         StringBuilder m = new StringBuilder();
         if (s > 0) m.append("~").append(Ui.mins(s / 60.0));
-        if (!pl.isNull("weight_g")) m.append(m.length() > 0 ? " · " : "").append(Math.round(pl.optDouble("weight_g"))).append(" g");
+        if (!pl.isNull("weight_g")) m.append(m.length() > 0 ? ", " : "").append(Math.round(pl.optDouble("weight_g"))).append(" g");
         JSONArray objs = pl.optJSONArray("objects");
-        if (objs != null && objs.length() > 0) m.append(" · ").append(objs.length()).append(" object").append(objs.length() == 1 ? "" : "s");
+        if (objs != null && objs.length() > 0) m.append(", ").append(objs.length()).append(" object").append(objs.length() == 1 ? "" : "s");
         meta.setText(m.toString());
         buildMapping(pl.optJSONArray("filaments"));
     }
@@ -321,7 +320,7 @@ public class StartActivity extends Base {
         if (slot == 254) return "External";
         for (int i = 0; i < trays.length(); i++) {
             JSONObject t = trays.optJSONObject(i);
-            if (t.optInt("slot") == slot) return Ui.amsName(t.optInt("unit")) + " · " + t.optInt("tray") + "  " + t.optString("type");
+            if (t.optInt("slot") == slot) return Ui.amsName(t.optInt("unit")) + ", slot " + t.optInt("tray") + "  " + t.optString("type");
         }
         return "Slot " + (slot + 1);
     }
@@ -341,7 +340,7 @@ public class StartActivity extends Base {
         }
         slots.add(254);
         names.add("External spool" + (external != null ? "  " + external.optString("type") : ""));
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        new AlertDialog.Builder(this, R.style.Dlg)
                 .setTitle("Use which slot?")
                 .setItems(names.toArray(new String[0]), new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
@@ -354,10 +353,10 @@ public class StartActivity extends Base {
     private void pickTime() {
         if (plate == null) return;
         final java.util.Calendar cal = java.util.Calendar.getInstance();
-        new android.app.DatePickerDialog(this, android.R.style.Theme_Material_Dialog_Alert, new android.app.DatePickerDialog.OnDateSetListener() {
+        new android.app.DatePickerDialog(this, R.style.Dlg, new android.app.DatePickerDialog.OnDateSetListener() {
             public void onDateSet(android.widget.DatePicker d, int y, int m, int day) {
                 cal.set(y, m, day);
-                new android.app.TimePickerDialog(StartActivity.this, android.R.style.Theme_Material_Dialog_Alert, new android.app.TimePickerDialog.OnTimeSetListener() {
+                new android.app.TimePickerDialog(StartActivity.this, R.style.Dlg, new android.app.TimePickerDialog.OnTimeSetListener() {
                     public void onTimeSet(android.widget.TimePicker t, int h, int min) {
                         cal.set(java.util.Calendar.HOUR_OF_DAY, h);
                         cal.set(java.util.Calendar.MINUTE, min);
@@ -423,7 +422,7 @@ public class StartActivity extends Base {
                 + ",\"use_ams\":" + ams + ",\"ams_mapping\":" + (useAms.isChecked() ? am.toString() : "[]")
                 + ",\"timelapse\":" + timelapse.isChecked() + ",\"bed_leveling\":" + level.isChecked()
                 + ",\"flow_cali\":" + flow.isChecked() + ",\"vibration_cali\":" + vib.isChecked() + ",\"speed\":" + speed + "}";
-        final String head = getIntent().getStringExtra("title") + "  ·  plate " + plate.optInt("index")
+        final String head = getIntent().getStringExtra("title") + ", plate " + plate.optInt("index")
                 + (mixed ? "\nMixes the external spool with the AMS: the printer pauses at each switch to the external spool and asks you to swap, then tap Resume." : ams ? "" : "\nFrom the external spool.");
         post("/api/spools/check", json, new Done<JSONObject>() { public void run(JSONObject chk, String ce) {
         confirm("Start this print?", head + preCheckText(chk), "Start",

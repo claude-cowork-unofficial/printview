@@ -1,7 +1,22 @@
 #!/bin/bash
 set -e
-APP_DIR="${1:-$HOME/printwatch}"; CAM_DIR="${2:-$HOME/camview}"
+# Two layouts: ~/printview is a git clone (made with the README), ~/printwatch + ~/camview is the older one.
+if [ -n "$1" ]; then APP_DIR="$1"; CAM_DIR="${2:-$1/camview}"
+elif [ -f "$HOME/printwatch/docker-compose.yml" ]; then APP_DIR="$HOME/printwatch"; CAM_DIR="$HOME/camview"
+else APP_DIR="$HOME/printview"; CAM_DIR="$APP_DIR/camview"; fi
+[ -f "$APP_DIR/docker-compose.yml" ] || { echo "No PrintView found in $APP_DIR. Install it first: https://github.com/claude-cowork-unofficial/printview"; exit 1; }
 # Full PrintView update. It restarts PrintView, which runs the bed relay: only run it when nothing is printing.
+if [ -d "$APP_DIR/.git" ]; then
+  echo "== Downloading the latest PrintView"
+  cd "$APP_DIR"
+  git remote set-url origin https://github.com/claude-cowork-unofficial/printview.git
+  if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+    echo "== You changed some of PrintView's own files. They are put aside (git stash) so the update can go in."
+    git -c user.name=printview -c user.email=printview@localhost stash
+  fi
+  git fetch -q origin main && git checkout -q -B main origin/main
+  exec ./install.sh --update < /dev/null
+fi
 echo "== Downloading the latest PrintView"
 T=$(mktemp -d); cd "$T"
 curl -fsSL https://github.com/claude-cowork-unofficial/printview/archive/refs/heads/main.tar.gz | tar xz
@@ -14,6 +29,8 @@ mkdir -p "$HOME/pvadmin" && cp "$S"/pvadmin/*.py "$HOME/pvadmin/"
 mkdir -p "$HOME/pislice" && cp "$S"/pislice/pislice.js "$S"/pislice/compose.yml "$HOME/pislice/"
 grep -q 'c 81:' "$APP_DIR/docker-compose.yml" || sed -i 's|      - "c 188:\* rmw".*|&\n      - "c 81:* rmw"              # video* (USB webcam)|' "$APP_DIR/docker-compose.yml"
 grep -q 'c 116:' "$APP_DIR/docker-compose.yml" || sed -i 's|      - "c 81:\* rmw".*|&\n      - "c 116:* rmw"             # sound devices (USB webcam mic)|' "$APP_DIR/docker-compose.yml"
+grep -q '/etc/localtime' "$APP_DIR/docker-compose.yml" || sed -i 's|^      - ./data:/data.*|&\n      - /etc/localtime:/etc/localtime:ro   # the Pi'"'"'s time zone|' "$APP_DIR/docker-compose.yml"
+grep -q '^OFFLINE_MSG=' "$APP_DIR/.env" || printf '\nOFFLINE_MSG=Parents removed power cord\n' >> "$APP_DIR/.env"      # the message this layout always had; change it in Settings
 rm -rf "$T"
 echo "== Rebuilding and restarting PrintView (a minute or two)"
 cd "$APP_DIR" && docker compose up -d --build 2>&1 | grep -v "^ *=>" || true

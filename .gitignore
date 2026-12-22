@@ -7,3 +7,4 @@ android/build/
 *.keystore
 windows/*.exe
 android/pairing.local
+android/home.local

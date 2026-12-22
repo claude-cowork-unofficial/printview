@@ -25,8 +25,7 @@ public class FilesActivity extends Base {
         refresh.setTextSize(14);
         refresh.setMinHeight(Ui.dp(this, 44));
         refresh.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { load(true); } });
-        p.addView(refresh);
-        Button up = Ui.button(this, "Upload print files", Ui.ACCENT, Ui.BG, 0);
+        Button up = Ui.button(this, "Upload files", Ui.ACCENT, Ui.BG, 0);
         up.setTextSize(14);
         up.setMinHeight(Ui.dp(this, 44));
         up.setOnClickListener(new View.OnClickListener() {
@@ -38,9 +37,7 @@ public class FilesActivity extends Base {
                 startActivityForResult(it, 41);
             }
         });
-        LinearLayout.LayoutParams ul = new LinearLayout.LayoutParams(-1, -2);
-        ul.topMargin = Ui.dp(this, 8);
-        p.addView(up, ul);
+        p.addView(pair(up, refresh));
         status = note(p, "Reading the SD card...");
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -157,13 +154,13 @@ public class FilesActivity extends Base {
     private View row(final JSONObject f) {
         Context c = this;
         LinearLayout r = Ui.row(c);
-        r.setBackground(Ui.box(c, Ui.SURFACE, Ui.LINE, 14));
+        r.setBackground(Ui.press(c, Ui.SURFACE, 0, 14));
         int p = Ui.dp(c, 10);
         r.setPadding(p, p, p, p);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = Ui.dp(c, 8);
         r.setLayoutParams(lp);
-        ImageView th = thumb(64, 64);
+        ImageView th = thumb(56, 56);
         r.addView(th);
         image("/api/files/plate.png?plate=1&path=" + q(f.optString("path")), th);
         LinearLayout info = new LinearLayout(c);
@@ -172,8 +169,7 @@ public class FilesActivity extends Base {
         TextView t = Ui.text(c, f.optString("title"), 15, Ui.TEXT, true);
         t.setSingleLine(true);
         info.addView(t);
-        TextView s = Ui.text(c, f.optString("path") + "\n" + size(f.optLong("size")) + " · " + f.optString("date"), 12, Ui.MUTED, false);
-        s.setTypeface(Ui.MONO);
+        TextView s = Ui.text(c, f.optString("date") + ", " + size(f.optLong("size")), 12, Ui.MUTED, false);
         info.addView(s);
         r.addView(info, Ui.weight(1));
         r.setOnClickListener(new View.OnClickListener() {
@@ -193,7 +189,7 @@ public class FilesActivity extends Base {
     private JSONObject pending;
 
     private void fileMenu(final JSONObject f) {
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        new android.app.AlertDialog.Builder(this, R.style.Dlg)
                 .setTitle(f.optString("title"))
                 .setItems(new String[]{"Download to phone", "Delete from SD card"}, new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int which) {
@@ -205,7 +201,7 @@ public class FilesActivity extends Base {
                             it.putExtra(Intent.EXTRA_TITLE, f.optString("name", f.optString("title") + ".gcode.3mf"));
                             startActivityForResult(it, 42);
                         } else {
-                            new android.app.AlertDialog.Builder(FilesActivity.this, android.R.style.Theme_Material_Dialog_Alert)
+                            new android.app.AlertDialog.Builder(FilesActivity.this, R.style.Dlg)
                                     .setTitle("Delete " + f.optString("title") + "?")
                                     .setMessage("It's removed from the printer's SD card. This can't be undone.")
                                     .setNegativeButton("Cancel", null)

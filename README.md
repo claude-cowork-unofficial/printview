@@ -90,7 +90,7 @@ Open that address on a phone or computer on the same Wi-Fi. You should see the p
 
 At the end, the installer asks **"Set it up now? (y/N)"**. Type `y` to get a link that works from anywhere:
 
-1. Choose a **general code** (controls the printer) and a **master code** (also opens the Owner page). Use different codes.
+1. Choose a **general code** (controls the printer) and a **master code** (also opens the Owner page). Use two different codes of 8 or more letters and numbers.
 2. The installer installs **Tailscale** (free) and shows a login link. Open it on any device and sign in with Google, Microsoft or GitHub.
 3. If Tailscale asks you to **enable HTTPS** and **Funnel**, click to approve, then run `./install.sh` once more.
 4. It prints your public link, like `https://raspberrypi.tail1234.ts.net:10000/AbCdEf123`.
@@ -101,8 +101,8 @@ Anyone with that link can **watch**. Controlling the printer needs your general 
 
 1. On your phone, open the **[Releases](../../releases)** page and download **PrintView.apk**.
 2. Open it and allow installing from your browser if Android asks.
-3. In the app, tap the **gear icon**, type the address from Step 4 (like `http://192.168.1.60:8080`), and tap **Save**.
-4. Do this the first time while the phone is on your home Wi-Fi. The app pairs with the Pi by itself and then also works away from home.
+3. Open the app while the phone is on your **home Wi-Fi**. It finds your Pi and pairs with it by itself, and then also works away from home.
+4. If it finds nothing, tap the **gear icon**, type the address from Step 4 (like `192.168.1.60:8080`), and tap **Save**.
 
 ### iPhone
 
@@ -149,9 +149,13 @@ Then open **PrintView Admin** from the desktop icon or the menu.
 
 ## Updating
 
+Only when nothing is printing, because PrintView restarts:
+
 ```bash
-cd ~/printview && git pull && ./install.sh
+~/printview/tools/update.sh
 ```
+
+It keeps your settings, codes, recordings and videos.
 
 ## If something doesn't work
 
@@ -159,9 +163,9 @@ cd ~/printview && git pull && ./install.sh
 |---|---|
 | Installer says "This needs the 64-bit Raspberry Pi OS" | Re-do Step 2 and pick **Raspberry Pi OS (64-bit)** |
 | Installer says ports don't answer | Check LAN Only Mode and Developer Mode are on, and the IP is right (it can change after a router restart) |
-| "PRINTER OFFLINE" on the page | Same as above. The access code changes if you turn LAN Only Mode off and on: run `nano .env`, fix `ACCESS_CODE`, then `./install.sh` |
+| "Printer offline" on the page | Same as above. The access code changes if you turn LAN Only Mode off and on: run `nano .env`, fix `ACCESS_CODE`, then `./install.sh` |
 | Camera offline | Close the live view in Bambu Studio; the printer allows only one camera viewer at a time |
-| Too many false spaghetti alarms | Safety tab > Sensitivity > Low |
+| Too many false spaghetti alarms | Detect tab > Sensitivity > Low |
 | Something else | `cd ~/printview && docker compose logs --tail 50` and open an issue with the output |
 
 ---
@@ -170,17 +174,18 @@ cd ~/printview && git pull && ./install.sh
 
 - **Live camera** under every page, with live status: percent, time left, finish time, layer, temperatures, Pause / Stop.
 - **Print tab:** SD card files with slicer thumbnails, an interactive **3D toolpath preview**, filament-to-AMS mapping, start now, **schedule for later**, or add to the **print queue** and tap *Start next* when a print is done. Upload, download, delete (deleted files are kept on the Pi). Skip objects mid-print.
-- **Control tab:** speed modes, temperatures with presets, fans, moving the axes, printer options, calibration, and a G-code console (master code).
-- **AMS tab:** every AMS unit and slot (including AMS HT), temperature and humidity, load / unload, set filament, K values.
-- **Safety tab:** local AI **spaghetti detection** with auto-pause (it ignores the first layers, which fool it), a **clear-plate check** when a print starts and before *Start next*, and your own trainable model.
-- **Videos tab:** smooth per-layer **timelapses** made by the Pi (with the print name and a progress bar), timelapses from the SD card, and print history with a photo of every finished print.
+- **Move tab:** speed modes, temperatures with presets, fans, moving the axes, printer options, calibration, and a G-code console (master code).
+- **Filament tab:** every AMS unit and slot (including AMS HT), temperature and humidity, load / unload, set filament, K values.
+- **Detect tab:** local AI **spaghetti detection** with auto-pause (it ignores the first layers, which fool it), a **clear-plate check** when a print starts and before *Start next*, and your own trainable model.
+- **History tab:** smooth per-layer **timelapses** made by the Pi (export them all as one video), timelapses from the SD card, and print history with a photo of every finished print.
 - **Slicer:** an OrcaSlicer-style slicer (Second Slice) that runs in your browser. Load an STL or STEP, slice with the Bambu P1S profiles, and tap *Send to printer*: the sliced file goes onto the printer's SD card and opens in PrintView to start, schedule or queue. Open it with the *Slicer* button in the Print tab, or at `<your link>/slicer`.
-- **Stats tab:** success rate, hours, filament used and cost per month, most printed files, why prints failed, and the slicer's time estimate next to the real time.
+- **Stats:** success rate, hours, filament used and cost per month, most printed files, why prints failed, and the slicer's time estimate next to the real time.
 - **Spools and cost:** grams left on every spool (Bambu tags report it themselves, others you type in once), a warning before a print if a spool won't last, and the cost of every print from your price per kg.
 - **Print history notes:** rate any print 1 to 5 stars and add a note.
-- **Printer tab:** everything the printer reports, settings (printer name, quiet hours, light off after a print, timelapse look), the Pi's fan, activity log, firmware versions (serial numbers hidden).
+- **More tab:** everything the printer reports, settings (printer name, quiet hours, light off after a print, the message shown when the printer is off), the Pi's fan, activity log, firmware versions (serial numbers hidden).
 - **Android app** with the same features, a floating camera on every screen, and direct, paired access from anywhere.
 - **Public web link** with view-only visitors, a general code, and a master code with an Owner page (freeze everyone, change the general code, see who's watching).
+- A few easter eggs. Try tapping things.
 
 ## Everyday commands
 
@@ -203,6 +208,7 @@ docker compose down           # stop it
 | `APP_PIN` | Optional PIN to lock the web app on your Wi-Fi |
 | `NTFY_URL` | Phone alerts (Step 7) |
 | `REMOTE=on`, `REMOTE_PORT=8443`, `UPNP=on`, `REMOTE_HOST=` | How the Android app reaches the Pi away from home. With UPnP on, your router forwards port 8443 by itself. If UPnP is off, forward TCP 8443 to the Pi in your router and set `REMOTE_HOST` to your public IP |
+| `BED_CONTROL=off` | `on` only if you built the Arduino bed relay |
 | `DATASET_MAX_GB=3` | How much space detection recordings may use |
 
 </details>
@@ -211,13 +217,13 @@ docker compose down           # stop it
 
 PrintView runs [Obico](https://github.com/TheSpaghettiDetective/obico-server)'s open-source failure-detection model on the Pi, with no cloud. It checks a frame every 10 seconds while printing. The first minutes of each print are a warm-up. A warning sends a phone alert; a failure pauses the print (if auto-pause is on) and sends the picture.
 
-Every print is recorded (a frame every 10 s). Finished prints are marked good automatically; failed or flagged ones wait for you to mark where the failure started in the Safety tab. With 3 failed and 3 good prints, your own model can take over the pause decision. The Safety tab shows how it scores on your past prints, compared with Obico's stock model.
+Every print is recorded (a frame every 10 s). Finished prints are marked good automatically; failed or flagged ones wait for you to mark where the failure started in the Detect tab. With 3 failed and 3 good prints, your own model can take over the pause decision. The Detect tab shows how it scores on your past prints, compared with Obico's stock model.
 
 </details>
 
 <details><summary>Arduino bed relay (optional)</summary>
 
-The `arduino/` folder has sketches for an Arduino Uno that switches an external bed heater through a relay, controlled by PrintView. Not needed for anything else.
+The `arduino/` folder has sketches for an Arduino Uno that switches an external bed heater through a relay, controlled by PrintView. Not needed for anything else, and off on a new install. To use one, set `BED_CONTROL=on` in `.env` and run `./install.sh`.
 
 </details>
 

@@ -50,12 +50,12 @@ public class ScheduleActivity extends Base {
                     final JSONObject x = a.optJSONObject(i);
                     Context c = ScheduleActivity.this;
                     LinearLayout r = Ui.row(c);
-                    r.setBackground(Ui.box(c, Ui.SURFACE, Ui.LINE, 14));
+                    r.setBackground(Ui.box(c, Ui.SURFACE, 0, 14));
                     int pd = Ui.dp(c, 12);
                     r.setPadding(pd, pd, pd, pd);
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
                     lp.topMargin = Ui.dp(c, 8);
-                    TextView t = Ui.text(c, (i + 1) + ".  " + x.optString("name").replaceAll("(?i)(\\.gcode)?\\.3mf$", "") + "  · plate " + x.optInt("plate"), 15, Ui.TEXT, true);
+                    TextView t = Ui.text(c, (i + 1) + ".  " + x.optString("name").replaceAll("(?i)(\\.gcode)?\\.3mf$", "") + ", plate " + x.optInt("plate"), 15, Ui.TEXT, true);
                     t.setSingleLine(true);
                     t.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     r.addView(t, Ui.weight(1));
@@ -113,7 +113,7 @@ public class ScheduleActivity extends Base {
     private View row(final JSONObject x, long now) {
         Context c = this;
         LinearLayout r = Ui.row(c);
-        r.setBackground(Ui.box(c, Ui.SURFACE, Ui.LINE, 14));
+        r.setBackground(Ui.box(c, Ui.SURFACE, 0, 14));
         int pd = Ui.dp(c, 12);
         r.setPadding(pd, pd, pd, pd);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -128,7 +128,7 @@ public class ScheduleActivity extends Base {
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         info.addView(name);
         String when = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(new Date(at * 1000L));
-        info.addView(Ui.text(c, when + (x.optString("msg").isEmpty() ? "" : " · " + x.optString("msg")), 12, Ui.MUTED, false));
+        info.addView(Ui.text(c, when + (x.optString("msg").isEmpty() ? "" : ", " + x.optString("msg")), 12, Ui.MUTED, false));
         if ("waiting".equals(st)) {
             long s = Math.max(0, at - now);
             info.addView(Ui.text(c, s < 60 ? "Starting now" : "in " + Ui.mins(s / 60.0), 13, Ui.ACCENT, true));

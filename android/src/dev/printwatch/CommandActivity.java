@@ -85,16 +85,16 @@ public class CommandActivity extends Base {
             }
         });
 
-        // X-axis exercise
+        // Y-axis exercise
         LinearLayout xc = Ui.card(c);
         LinearLayout xh = Ui.row(c);
-        xh.addView(Ui.heading(c, "X-axis exercise"), Ui.weight(1));
+        xh.addView(Ui.heading(c, "Y-axis exercise"), Ui.weight(1));
         exChip = Ui.text(c, "-", 12, Ui.MUTED, true);
         exChip.setBackground(Ui.box(c, Ui.SURFACE2, 0, 99));
         exChip.setPadding(Ui.dp(c, 10), Ui.dp(c, 5), Ui.dp(c, 10), Ui.dp(c, 5));
         xh.addView(exChip);
         xc.addView(xh);
-        exTxt = Ui.text(c, "Homes, lifts the nozzle 20 mm, then moves the toolhead back and forth on X only. Stops by itself, or if a print starts.", 13, Ui.MUTED, false);
+        exTxt = Ui.text(c, "Homes, lifts the nozzle 20 mm, then moves back and forth on Y only. Stops by itself, or if a print starts.", 13, Ui.MUTED, false);
         exTxt.setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 8));
         xc.addView(exTxt);
         exSet = Ui.row(c);
@@ -118,7 +118,7 @@ public class CommandActivity extends Base {
         exGo.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 final String hrs = exH.getText().toString().trim(), spd = exS.getText().toString().trim();
-                confirm("Start X-axis exercise?", "The printer homes, lifts the nozzle, then moves X back and forth for " + hrs
+                confirm("Start Y-axis exercise?", "The printer homes, lifts the nozzle, then moves Y back and forth for " + hrs
                         + " h at " + spd + " mm/s. Keep the build plate clear.", "Start", new Runnable() {
                     public void run() {
                         post("/api/camview/exercise", "{\"action\":\"start\",\"hours\":" + num(hrs, "24") + ",\"speed\":" + num(spd, "100") + "}",
@@ -266,7 +266,7 @@ public class CommandActivity extends Base {
             LinearLayout col = new LinearLayout(c);
             col.setOrientation(LinearLayout.VERTICAL);
             col.addView(Ui.text(c, r.optString("device", "Browser"), 15, Ui.TEXT, true));
-            TextView sub = Ui.text(c, r.optString("ip", "?") + " · " + ago(r.optLong("seen_s")) + " · since "
+            TextView sub = Ui.text(c, r.optString("ip", "?") + ", " + ago(r.optLong("seen_s")) + ", since "
                     + DateFormat.getDateInstance(DateFormat.SHORT).format(new Date(r.optLong("since") * 1000)), 12.5f, Ui.FAINT, false);
             sub.setPadding(0, Ui.dp(c, 3), 0, 0);
             col.addView(sub);
@@ -323,7 +323,7 @@ public class CommandActivity extends Base {
                 JSONArray rg = x.optJSONArray("range");
                 if (on) {
                     long left = x.optLong("left_s");
-                    exTxt.setText(x.optInt("passes") + " back-and-forths so far \u00B7 " + (left / 3600) + "h " + ((left % 3600) / 60) + "m left \u00B7 "
+                    exTxt.setText(x.optInt("passes") + " back-and-forths so far, " + (left / 3600) + "h " + ((left % 3600) / 60) + "m left, "
                             + x.optInt("speed") + " mm/s" + (rg != null ? " between X" + rg.optInt(0) + " and X" + rg.optInt(1) : ""));
                 } else if (!x.optString("reason").isEmpty()) {
                     exTxt.setText("Last run: " + x.optInt("passes") + " back-and-forths, " + x.optString("reason") + ".");

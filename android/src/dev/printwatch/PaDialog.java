@@ -64,8 +64,8 @@ final class PaDialog {
 
         android.widget.ScrollView sv = new android.widget.ScrollView(a);
         sv.addView(box);
-        final AlertDialog dlg = new AlertDialog.Builder(a, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Pressure advance · " + (slot == 254 ? "external spool" : "slot " + t.optInt("tray")))
+        final AlertDialog dlg = new AlertDialog.Builder(a, R.style.Dlg)
+                .setTitle("Pressure advance, " + (slot == 254 ? "external spool" : "slot " + t.optInt("tray")))
                 .setView(sv)
                 .setNegativeButton("Close", null)
                 .setPositiveButton("Save K", null)
@@ -115,7 +115,7 @@ final class PaDialog {
                             LinearLayout row = Ui.row(a);
                             row.setPadding(0, Ui.dp(a, 8), 0, Ui.dp(a, 8));
                             TextView nm = Ui.text(a, en.optString("name") + String.format(Locale.US, "\nK %.3f", en.optDouble("k"))
-                                    + (using ? "  · in use" : ""), 14, using ? Ui.ACCENT : Ui.TEXT, false);
+                                    + (using ? ", in use" : ""), 14, using ? Ui.ACCENT : Ui.TEXT, false);
                             row.addView(nm, Ui.weight(1));
                             TextView use = Ui.text(a, "Use", 14, Ui.ACCENT, true);
                             use.setPadding(Ui.dp(a, 12), Ui.dp(a, 8), Ui.dp(a, 12), Ui.dp(a, 8));
@@ -133,7 +133,7 @@ final class PaDialog {
                             del.setPadding(Ui.dp(a, 10), Ui.dp(a, 8), Ui.dp(a, 4), Ui.dp(a, 8));
                             del.setOnClickListener(new View.OnClickListener() {
                                 public void onClick(View v) {
-                                    new AlertDialog.Builder(a, android.R.style.Theme_Material_Dialog_Alert)
+                                    new AlertDialog.Builder(a, R.style.Dlg)
                                             .setTitle("Delete " + en.optString("name") + "?")
                                             .setNegativeButton("Cancel", null)
                                             .setPositiveButton("Delete", new DialogInterface.OnClickListener() {

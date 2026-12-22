@@ -41,7 +41,7 @@ public class JobActivity extends Base {
         Context c = this;
         LinearLayout p = page("Live", "Current job");
         FrameLayout box = new FrameLayout(c);
-        box.setBackground(Ui.box(c, Color.BLACK, Ui.LINE, 16));
+        box.setBackground(Ui.box(c, Color.BLACK, 0, 16));
         box.setClipToOutline(true);
         img = new ImageView(c);
         img.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -54,7 +54,6 @@ public class JobActivity extends Base {
             }
         });
         meta = Ui.text(c, "", 13, Ui.MUTED, false);
-        meta.setTypeface(Ui.MONO);
         meta.setPadding(0, Ui.dp(c, 8), 0, 0);
         p.addView(meta);
         status = note(p, "Looking for this job's file on the SD card...");
@@ -88,7 +87,7 @@ public class JobActivity extends Base {
                 }
                 status.setVisibility(View.GONE);
                 pick = v.optBoolean("pick");
-                StringBuilder m = new StringBuilder(v.optString("path")).append("  ·  plate ").append(v.optInt("plate"));
+                StringBuilder m = new StringBuilder("Plate ").append(v.optInt("plate"));
                 if (v.optInt("seconds") > 0) m.append("\n~").append(Ui.mins(v.optInt("seconds") / 60.0)).append(" total");
                 if (pick) m.append("\nTap an object on the picture to pick it");
                 meta.setText(m.toString());

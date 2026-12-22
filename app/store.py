@@ -28,7 +28,7 @@ class Settings:
                 "quiet_on": False, "quiet_start": "22:00", "quiet_end": "07:00", "quiet_light": False,
                 "finish_cooldown": True, "finish_light_off_min": 10,
                 "tl_overlay": True, "public_stats": True,
-                "currency": "$", "printer_name": "",
+                "currency": "$", "printer_name": "", "offline_msg": "",
                 "prices": {"PLA": 20, "PETG": 20, "ABS": 22, "ASA": 25, "TPU": 35, "PLA-CF": 32, "PETG-CF": 32,
                            "PA": 45, "PA-CF": 60, "PC": 35, "PVA": 50, "HIPS": 25}}
     BOOLS = ("auto_pause", "notify_finish", "use_custom", "plate_check", "plate_pause", "plate_check_next",
@@ -39,7 +39,10 @@ class Settings:
         self.data = dict(self.DEFAULTS)
         try:
             with open(path) as f:
-                self.data.update({k: v for k, v in json.load(f).items() if k in self.DEFAULTS})
+                old = json.load(f)
+            self.data.update({k: v for k, v in old.items() if k in self.DEFAULTS})
+            if "offline_msg" not in old:      # set up before this could be changed: update.sh hands over the old text
+                self.data["offline_msg"] = os.environ.get("OFFLINE_MSG", "")[:60]
         except (OSError, ValueError):
             pass
 
@@ -62,6 +65,8 @@ class Settings:
                     self.data[k] = "%02d:%02d" % divmod(_hhmm(v), 60)
                 elif k == "printer_name" and isinstance(v, str):
                     self.data[k] = " ".join(v.split())[:40]
+                elif k == "offline_msg" and isinstance(v, str):
+                    self.data[k] = " ".join(v.split())[:60]
                 elif k == "currency" and isinstance(v, str):
                     self.data[k] = v.strip()[:3] or "$"
                 elif k == "prices" and isinstance(v, dict):

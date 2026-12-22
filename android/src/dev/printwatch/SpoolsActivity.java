@@ -72,25 +72,21 @@ public class SpoolsActivity extends Base {
                     shown++;
                     LinearLayout row = Ui.row(c);
                     row.setPadding(0, Ui.dp(c, 10), 0, Ui.dp(c, 10));
-                    View dot = new View(c);
-                    int col = Ui.SURFACE2;
-                    try { col = Color.parseColor(r.optString("color", "#1f2226")); } catch (Exception ignored) { }
-                    dot.setBackground(Ui.box(c, col, Ui.LINE, 9));
-                    LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(Ui.dp(c, 18), Ui.dp(c, 18));
-                    dl.rightMargin = Ui.dp(c, 10);
-                    row.addView(dot, dl);
+                    int pc = r.isNull("left_g") || r.optInt("full_g") <= 0 ? -1 : r.optInt("left_g") * 100 / r.optInt("full_g");
+                    row.addView(Ui.reel(c, r.optString("color"), pc, false, 38));
                     LinearLayout info = new LinearLayout(c);
                     info.setOrientation(LinearLayout.VERTICAL);
+                    info.setPadding(Ui.dp(c, 12), 0, 0, 0);
                     int slot = r.optInt("slot");
                     String unit = r.optString("unit");
-                    String where = slot == 254 ? "External" : (r.optInt("unit") >= 128 ? "AMS HT" : "AMS " + unit) + " · " + r.optInt("tray");
-                    info.addView(Ui.text(c, where + " · " + r.optString("type"), 15, Ui.TEXT, true));
+                    String where = slot == 254 ? "External" : Ui.amsName(r.optInt("unit")) + ", slot " + r.optInt("tray");
+                    info.addView(Ui.text(c, r.optString("type"), 15, Ui.TEXT, true));
                     String left = r.isNull("left_g") ? "Unknown, type the grams" : r.optInt("left_g") + " g left" + ("rfid".equals(r.optString("source")) ? " (from the spool's tag)" : "");
                     boolean low = !r.isNull("left_g") && r.optInt("left_g") < 0.15 * r.optInt("full_g", 1000);
-                    info.addView(Ui.text(c, left, 12.5f, low ? Ui.DANGER : Ui.MUTED, false));
+                    info.addView(Ui.text(c, where + "\n" + left, 12.5f, low ? Ui.DANGER : Ui.MUTED, false));
                     row.addView(info, Ui.weight(1));
                     if (!"rfid".equals(r.optString("source"))) {
-                        Button set = Ui.button(c, "Set", Ui.ACCENT, 0xff1a1206, 0);
+                        Button set = Ui.button(c, "Set", Ui.SURFACE2, Ui.TEXT, 0);
                         set.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { askGrams(r); } });
                         row.addView(set);
                     }
@@ -104,7 +100,7 @@ public class SpoolsActivity extends Base {
 
     private void askGrams(final JSONObject r) {
         final EditText e = field("grams, a full 1 kg spool is 1000", true);
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        new android.app.AlertDialog.Builder(this, R.style.Dlg)
                 .setTitle("Grams on this spool").setView(e).setNegativeButton("Cancel", null)
                 .setPositiveButton("Save", new android.content.DialogInterface.OnClickListener() {
                     public void onClick(android.content.DialogInterface d, int w) {
@@ -115,6 +111,12 @@ public class SpoolsActivity extends Base {
                         });
                     }
                 }).show();
+    }
+
+    private LinearLayout.LayoutParams gap() {
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2);
+        l.leftMargin = Ui.dp(this, 8);
+        return l;
     }
 
     private void drawPrices(JSONObject j) {
@@ -130,7 +132,7 @@ public class SpoolsActivity extends Base {
         cr.addView(cur, new LinearLayout.LayoutParams(Ui.dp(c, 80), -2));
         Button cs = Ui.button(c, "Save", Ui.SURFACE2, Ui.TEXT, Ui.LINE);
         cs.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { setting("{\"currency\":" + JSONObject.quote(cur.getText().toString()) + "}"); } });
-        cr.addView(cs);
+        cr.addView(cs, gap());
         prices.addView(cr);
         JSONObject pr = j.optJSONObject("prices");
         List<String> keys = new ArrayList<>();
@@ -148,7 +150,7 @@ public class SpoolsActivity extends Base {
                 String val = e.getText().toString().trim();
                 setting("{\"prices\":{" + JSONObject.quote(k) + ":" + (val.isEmpty() ? "null" : val) + "}}");
             } });
-            r.addView(s);
+            r.addView(s, gap());
             prices.addView(r);
         }
         LinearLayout add = Ui.row(c);
@@ -165,7 +167,7 @@ public class SpoolsActivity extends Base {
             if (tt.isEmpty() || vv.isEmpty()) { toast("Type a filament type and a price"); return; }
             setting("{\"prices\":{" + JSONObject.quote(tt) + ":" + vv + "}}");
         } });
-        add.addView(ab);
+        add.addView(ab, gap());
         prices.addView(add);
     }
 }

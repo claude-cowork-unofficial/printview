@@ -123,7 +123,9 @@ public class SettingsActivity extends Base {
         nr.addView(name, Ui.weight(1));
         Button ns = Ui.button(c, "Save", Ui.ACCENT, 0xff1a1206, 0);
         ns.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { save("{\"printer_name\":" + JSONObject.quote(name.getText().toString()) + "}"); } });
-        nr.addView(ns);
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(-2, -2);
+        nl.leftMargin = Ui.dp(c, 8);
+        nr.addView(ns, nl);
         box.addView(nr);
 
         sw("Quiet hours", "A running print switches to Silent speed during these hours, and back after", st.optBoolean("quiet_on"), "quiet_on");
@@ -140,7 +142,7 @@ public class SettingsActivity extends Base {
             save("{\"quiet_start\":" + JSONObject.quote(qs.getText().toString().trim()) + ",\"quiet_end\":" + JSONObject.quote(qe.getText().toString().trim()) + "}");
         } });
         LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(-2, -2);
-        ql.leftMargin = Ui.dp(c, 6);
+        ql.leftMargin = Ui.dp(c, 8);
         qr.addView(qb, ql);
         box.addView(qr);
         box.addView(Ui.text(c, "24-hour time, like 22:00 for 10 PM.", 12, Ui.FAINT, false));
@@ -154,7 +156,6 @@ public class SettingsActivity extends Base {
                 new String[]{"Off", "1", "2", "3", "5"}, new String[]{"0", "1", "2", "3", "5"},
                 String.valueOf(st.optInt("first_layer_grace", 2)), "first_layer_grace", false);
         sw("Check the plate before Start next", "Looks at the bed and asks before starting if something may be on it", st.optBoolean("plate_check_next", true), "plate_check_next");
-        sw("Name and progress bar on timelapses", "For new timelapse videos and Redo", st.optBoolean("tl_overlay", true), "tl_overlay");
         sw("Show print stats to everyone", "The small stats on the website's status card", st.optBoolean("public_stats", true), "public_stats");
     }
 
@@ -165,8 +166,8 @@ public class SettingsActivity extends Base {
         if (f == null) return;
         TextView info = Ui.text(c, !f.optBoolean("helper") ? "The fan helper isn't running on the Pi. Run the update command to install it."
                 : "Pi CPU " + (f.isNull("temp") ? "--" : String.format(Locale.US, "%.1f°C", f.optDouble("temp")))
-                + (f.isNull("now_pct") ? "" : "  ·  fan " + f.optInt("now_pct") + "%") + (f.isNull("rpm") ? "" : "  ·  " + f.optInt("rpm") + " rpm")
-                + (f.optBoolean("safety") ? "  ·  too hot, running full speed" : ""), 13, Ui.MUTED, false);
+                + (f.isNull("now_pct") ? "" : ", fan " + f.optInt("now_pct") + "%") + (f.isNull("rpm") ? "" : ", " + f.optInt("rpm") + " rpm")
+                + (f.optBoolean("safety") ? ", too hot, running full speed" : ""), 13, Ui.MUTED, false);
         info.setPadding(0, Ui.dp(c, 6), 0, Ui.dp(c, 6));
         fanBox.addView(info);
         final String[] labels = {"Auto", "Quiet", "Cool", "Max"};

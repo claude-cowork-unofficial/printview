@@ -8,34 +8,33 @@
 <meta name="theme-color" content="#0a0b0d">
 <title>PrintView</title>
 <style>
-:root{--bg:#0b0c0e;--s1:#141619;--s2:#1c1f23;--s3:#24282d;--line:#2a2e34;--line2:#353a41;--tx:#f2f0eb;--mu:#a4aab3;--fa:#7a808a;
---ac:#ffb224;--ac2:#ffc65c;--acbg:#ffb2241a;--ok:#34d399;--okbg:#34d3991a;--bad:#ff5d55;--badbg:#ff5d551a;--info:#6aa9ff;--r:18px;--r2:12px;
---sh:0 1px 0 #ffffff08 inset,0 8px 24px -12px #000c}
+:root{color-scheme:dark;--bg:#111315;--s1:#1a1d20;--s2:#23272b;--s3:#2f343a;--line:#2b3035;--line2:#3d444b;--tx:#eef0f1;--mu:#a9b0b7;--fa:#868e96;--fil:var(--ac);
+--ac:#ffb224;--ac2:#ffc65c;--acbg:#ffb2241a;--ok:#34d399;--okbg:#34d3991a;--bad:#ff5d55;--badbg:#ff5d551a;--info:#6aa9ff;--r:16px;--r2:10px;
+--nav:88px}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
-body{background:radial-gradient(1200px 500px at 70% -200px,#ffb2240d,transparent 70%),var(--bg);min-height:100vh}
+body{min-height:100vh}
 button,input,select,textarea{font:inherit;color:inherit}
 ::selection{background:#ffb22455}
 .num{font-variant-numeric:tabular-nums}
-.wrap{max-width:1280px;margin:0 auto;padding:16px 16px 48px}
+.wrap{max-width:1500px;margin:0 auto;padding:16px 16px 48px}
 header{display:flex;align-items:center;gap:12px;margin-bottom:16px}
 header h1{font-size:21px;margin:0;font-weight:700;letter-spacing:-.02em;flex:1;display:flex;align-items:center;gap:10px}
-header h1:before{content:"";width:10px;height:10px;border-radius:3px;background:var(--ac);box-shadow:0 0 12px var(--ac)}
-#conn{font-size:13px;color:var(--mu);background:var(--s1);border:1px solid var(--line);padding:6px 12px;border-radius:99px}
+header h1:before{content:"";width:12px;height:12px;border-radius:3px;background:var(--ac);flex:none}
+#conn,#piTemp{font-size:13px;font-weight:600;color:var(--mu)}
 .grid{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
 .grid>*{min-width:0}
 @media(min-width:960px){.grid.unlocked{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}.grid.unlocked .camcol{position:sticky;top:16px}}
 .camcol>.card{margin-top:12px}
 .offmsg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;background:#000c;color:var(--tx);font-size:clamp(20px,4vw,34px);font-weight:700;letter-spacing:-.01em;z-index:1}
-#views>div>div+div{margin-top:12px}
+#views>div{display:flex;flex-direction:column;gap:12px}#views>div>div:empty{display:none}#views>div>div:has(>.qempty){order:9}
 .btn.icon{width:36px;padding:0;flex:none}.btn.icon svg{width:17px;height:17px}
-.tabs button{padding:8px 11px;font-size:14px;flex:1 0 auto}
-@media(max-width:600px){.stat b{font-size:13.5px;letter-spacing:-.01em}.stat{padding:8px 8px}.stats{gap:6px}.big{font-size:44px}.card{padding:15px}}
+@media(max-width:600px){.card{padding:16px}.big{font-size:42px}}
 .kv{display:grid;grid-template-columns:max-content 1fr;gap:8px 16px;font-size:14px}.kv dt{color:var(--mu)}.kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
-.cam{position:relative;background:#000;border-radius:var(--r);overflow:hidden;aspect-ratio:16/9;box-shadow:0 0 0 1px var(--line),0 20px 50px -25px #000}
+.cam{position:relative;background:#000;border-radius:var(--r);overflow:hidden;aspect-ratio:16/9;}
 .cam img{width:100%;height:100%;object-fit:contain;display:block}
 .cam .scrim{position:absolute;inset:0;background:linear-gradient(#0008,transparent 30%,transparent 70%,#0009);pointer-events:none}
-.pill{position:absolute;top:12px;left:12px;background:#000a;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);padding:6px 12px;border-radius:99px;font-size:11.5px;font-weight:700;letter-spacing:.08em;border:1px solid #ffffff14}
+.pill{position:absolute;top:12px;left:12px;background:#000a;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);padding:6px 12px;border-radius:99px;font-size:13px;font-weight:650}
 #live{left:auto;right:12px;color:#ff6b63}
 .cambtns{position:absolute;right:12px;bottom:12px;display:flex;gap:8px}
 .ib{width:42px;height:42px;border-radius:99px;border:1px solid #ffffff1a;background:#000a;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:grid;place-items:center;cursor:pointer;transition:background .15s,transform .1s}
@@ -43,42 +42,79 @@ header h1:before{content:"";width:10px;height:10px;border-radius:3px;background:
 .camover{position:absolute;left:16px;right:16px;bottom:14px;display:none;align-items:flex-end;gap:14px}
 .cam:fullscreen{border-radius:0;aspect-ratio:auto}
 .cam:fullscreen .camover{display:flex}.cam:fullscreen .cambtns{bottom:auto;top:12px;right:110px}
-.card{background:linear-gradient(180deg,#ffffff05,transparent 40%),var(--s1);border:1px solid var(--line);border-radius:var(--r);padding:18px;box-shadow:var(--sh)}
+.card{background:var(--s1);border-radius:var(--r);padding:18px}
 .card+.card{margin-top:12px}
-.h{font-size:11.5px;font-weight:700;letter-spacing:.11em;text-transform:uppercase;color:var(--mu);margin:0 0 12px}
+.h{font-size:16px;font-weight:650;letter-spacing:-.01em;margin:0 0 12px}
 .row{display:flex;align-items:center;gap:10px}.row.w{flex-wrap:wrap}
 .grow{flex:1;min-width:0}
 .mu{color:var(--mu)}.fa{color:var(--fa)}.sm{font-size:13px}
-.bar{height:8px;background:var(--s3);border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--ac),var(--ac2));border-radius:99px;transition:width .4s;box-shadow:0 0 12px #ffb22466}
-.big{font-size:52px;font-weight:250;line-height:1;letter-spacing:-.03em}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
-.stat{background:var(--s2);border:1px solid var(--line);border-radius:14px;padding:10px 12px}.stat b{display:block;font-weight:600;font-size:17px;margin-top:3px}
-.btn{border:1px solid var(--line2);border-radius:var(--r2);padding:12px 16px;font-weight:600;cursor:pointer;background:var(--s2);display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;transition:background .15s,border-color .15s,transform .08s,box-shadow .15s;text-decoration:none;color:var(--tx)}
-.btn:hover{background:var(--s3);border-color:#454b54}.btn:active{transform:translateY(1px)}
+.bar{height:8px;background:var(--s3);border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;width:0;background:var(--ac);border-radius:99px;transition:width .4s}
+.big{font-size:48px;font-weight:650;line-height:1;letter-spacing:-.035em}
+.stats{display:flex;margin-top:16px}
+.stat{flex:1 1 auto;padding-left:14px;border-left:1px solid var(--line2);min-width:0}.stat:first-child{padding-left:0;border-left:0}.stat+.stat{margin-left:14px}.stat b{display:block;font-weight:600;font-size:16px;margin-top:2px;white-space:nowrap}
+.btn{border:1px solid transparent;border-radius:var(--r2);padding:12px 16px;font-weight:600;cursor:pointer;background:var(--s2);display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;transition:background .15s,border-color .15s,transform .08s,box-shadow .15s;text-decoration:none;color:var(--tx)}
+.btn:hover{background:var(--s3)}.btn:active{transform:translateY(1px)}
 .btn:focus-visible,.tabs button:focus-visible,.seg button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
 .btn:disabled{opacity:.35;cursor:default;transform:none}
-.btn.pri{background:linear-gradient(180deg,var(--ac2),var(--ac));border-color:transparent;color:#1a1206;box-shadow:0 6px 20px -8px #ffb224aa}
-.btn.pri:hover{filter:brightness(1.05)}
+.btn.pri{background:var(--ac);border-color:transparent;color:#1a1206}
+.btn.pri:hover{background:var(--ac2)}
 .btn.go{background:var(--ok);border-color:transparent;color:#06180f}
-.btn.bad{background:var(--badbg);border-color:#ff5d5533;color:var(--bad)}.btn.bad:hover{background:#ff5d552b}
-.btn.sm{min-height:34px;padding:7px 12px;font-size:13.5px;border-radius:10px}
+.btn.bad{background:var(--badbg);color:#ff7d76}.btn.bad:hover{background:#ff5d552b}
+.btn.sm{min-height:34px;padding:7px 12px;font-size:13.5px}
 .btn svg{width:18px;height:18px}
-.seg{display:flex;background:var(--s2);border:1px solid var(--line);border-radius:14px;padding:4px;gap:4px}
-.seg button{flex:1;border:0;background:transparent;color:var(--mu);padding:9px 6px;border-radius:10px;font-weight:600;cursor:pointer;transition:background .15s,color .15s}
-.seg button.on{background:var(--s3);color:var(--tx);box-shadow:0 1px 0 #ffffff10 inset}
-.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:16px 0 12px;padding:4px;background:var(--s1);border:1px solid var(--line);border-radius:99px;position:sticky;top:8px;z-index:4;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
-.tabs::-webkit-scrollbar{display:none}
-.tabs button{border:0;background:transparent;color:var(--mu);padding:9px 12px;border-radius:99px;font-weight:600;white-space:nowrap;cursor:pointer;transition:background .15s,color .15s}
+.seg{display:flex;background:var(--s2);border-radius:12px;padding:4px;gap:4px}
+.seg button{flex:1;border:0;background:transparent;color:var(--mu);padding:9px 6px;border-radius:8px;font-weight:600;cursor:pointer;transition:background .15s,color .15s}
+.seg button.on{background:#454c54;color:#fff}
+/* navigation: a rail on wide screens, a bar at the bottom on phones */
+.tabs{position:fixed;z-index:6;background:var(--s1);display:flex}
+.tabs button{border:0;background:transparent;color:var(--mu);font-weight:600;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;line-height:1.15;border-radius:12px;transition:color .15s,background .15s}
+.tabs button svg{width:23px;height:23px}
 .tabs button:hover{color:var(--tx)}
-.tabs.fadeR{-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
-.tabs.fadeL{-webkit-mask-image:linear-gradient(90deg,transparent,#000 15%);mask-image:linear-gradient(90deg,transparent,#000 15%)}
-.tabs.fadeL.fadeR{-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+.tabs button.on{color:var(--ac)}
+.ttl2{margin:0 2px 12px}.ttl2 h2{font-size:22px;font-weight:680;letter-spacing:-.02em;margin:0}.ttl2 p{margin:3px 0 0;color:var(--mu);font-size:14px;max-width:64ch}
+@media(min-width:960px){.tabs{left:0;top:0;bottom:0;width:var(--nav);flex-direction:column;gap:4px;padding:72px 8px 12px}.tabs button{min-height:62px}.tabs button.on{background:var(--acbg)}.wrap{padding-left:calc(var(--nav) + 24px);padding-right:24px}}
+@media(max-width:959px){
+.tabs{left:0;right:0;bottom:0;padding:6px 4px calc(6px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.tabs button{flex:1 1 0;min-width:0;min-height:50px;font-size:11px;padding:0 1px}
+.wrap{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+.ttl2 p{display:none}.ttl2 h2{font-size:20px}.grid[data-tab=printtab] .ttl2{display:none}
+/* away from Print, the camera and status become one slim strip that stays in view */
+.grid:not([data-tab=printtab]) .camcol{position:sticky;top:8px;z-index:5;display:grid;grid-template-columns:132px minmax(0,1fr);background:var(--s1);border-radius:var(--r);box-shadow:0 10px 24px -8px #000a}
+.grid[data-tab=control] .camcol{grid-template-columns:46% minmax(0,1fr)}
+.grid:not([data-tab=printtab]) .cam:not(:fullscreen){aspect-ratio:16/9;border-radius:var(--r) 0 0 var(--r);cursor:pointer}
+.grid:not([data-tab=printtab]) .cam:not(:fullscreen) :is(.pill,.cambtns,.scrim){display:none}
+.grid:not([data-tab=printtab]) .offmsg{font-size:12px;padding:6px}
+.grid:not([data-tab=printtab]) .now{margin:0;padding:8px 14px;background:none;align-self:center;min-width:0}
+.grid:not([data-tab=printtab]) .now :is(#wWatch,.stats,#wCtl,#wNextRow,#wPub,#wStartP,#wEta){display:none!important}
+.grid:not([data-tab=printtab]) .now .big{font-size:20px;letter-spacing:-.01em}
+.grid:not([data-tab=printtab]) .now #wRem{font-size:14px!important;color:var(--mu)}
+.grid:not([data-tab=printtab]) .now :is(#wBig .row,#wBig .row>div,#wIdle){margin-top:2px!important;padding-bottom:0!important}
+.grid:not([data-tab=printtab]) .now .bar{margin-top:6px!important;height:6px}
+.grid:not([data-tab=printtab]) .now #wIdle>div>div:first-child{font-size:16px!important}
+.grid:not([data-tab=printtab]) .lock{grid-column:1/-1}
+}
+/* a spool seen from the side: the colored ring is as thick as what's left on it */
+.reel{--k:calc(var(--r,100)*.0013);width:44px;height:44px;flex:none;border-radius:50%;background:radial-gradient(circle closest-side,var(--s1) 0 22%,#7a828a 23% 30%,var(--c,transparent) 31% calc(34% + var(--k)*400%),#3a4047 calc(35% + var(--k)*400%) 90%,#7a828a 91%)}
+.reel.none{background:none;border:2px dashed var(--line2)}
+.spool{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--line)}.spool:first-child{border-top:0}
+.spool .acts{display:flex;gap:6px}
+.facts{display:flex;flex-wrap:wrap;gap:4px 18px;color:var(--mu);font-size:14px;margin:4px 0 6px}
+@media(max-width:600px){.spool{flex-wrap:wrap}.spool .acts{flex:1 0 100%}.spool .acts .btn{flex:1;min-height:40px}}
+.hist{display:grid;grid-template-columns:132px minmax(0,1fr);gap:2px 14px;padding:14px 0;border-top:1px solid var(--line)}.hist:first-child{border-top:0;padding-top:0}
+.hist .ph{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:var(--s2);display:block}
+@media(max-width:600px){.hist{grid-template-columns:104px minmax(0,1fr)}}
+.lnk{background:none;border:0;padding:4px 0;color:var(--mu);font-size:13px;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px}.lnk:hover{color:var(--tx)}
+.locked>*:not(.h):not(#cMoveLock){display:none!important}.locked #cMoveLock{margin:0!important}
+.hd{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.hd .h{flex:1 1 170px;margin:0}
+#boat{position:absolute;bottom:3px;width:46px;height:34px;margin-left:-24px;transition:left .6s;animation:bob 2.6s ease-in-out infinite;pointer-events:none}
+@keyframes bob{50%{transform:translateY(-2px) rotate(-4deg)}}
+.fun{position:fixed;inset:0;z-index:20;pointer-events:none}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .grow{min-width:0}.wrapany{overflow-wrap:anywhere;word-break:break-word}
 .two{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .skel{height:68px;border-radius:12px;margin:10px 0;background:linear-gradient(90deg,var(--s2) 25%,var(--s3) 50%,var(--s2) 75%);background-size:200% 100%;animation:skel 1.2s linear infinite}
 @keyframes skel{to{background-position:-200% 0}}
 input[type=time]{min-width:150px}
-.tabs button.on{background:var(--tx);color:var(--bg)}
 .sw{position:relative;width:46px;height:28px;flex:none}.sw input{opacity:0;width:0;height:0}
 .sw span{position:absolute;inset:0;background:var(--s3);border:1px solid var(--line2);border-radius:99px;transition:.2s;cursor:pointer}
 .sw span:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:var(--mu);border-radius:50%;transition:.2s}
@@ -89,17 +125,16 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac);box-shadow:0 0 0 
 input[type=range]{width:100%;accent-color:var(--ac)}
 .stars{display:flex;gap:2px}.stars button{background:none;border:0;color:var(--s3);font-size:20px;line-height:1;padding:2px;cursor:pointer}.stars button.on{color:var(--ac)}.stars button:disabled{cursor:default}
 .hnote{font-family:inherit;font-size:13px}
-.kv2{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}.kv2>div{background:var(--s2);border-radius:12px;padding:10px 12px}.kv2 b{display:block;font-size:20px;margin-top:2px}
+.kv2{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}.kv2>div{background:var(--s2);border-radius:10px;padding:10px 12px}.kv2 b{display:block;font-size:20px;margin-top:2px}
 .tbl{width:100%;border-collapse:collapse;font-size:13px}.tbl td,.tbl th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}.tbl th{color:var(--mu);font-weight:600}.tbl td.n,.tbl th.n{text-align:right}
-header h1{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#piTemp,#conn{white-space:nowrap;flex:none}
-@media (max-width:480px){#piTemp{margin-right:4px!important;padding:4px 8px}header h1{font-size:20px}#conn{font-size:12px}}
+header h1{min-width:0;white-space:nowrap}header h1 span{overflow:hidden;text-overflow:ellipsis}#piTemp,#conn{white-space:nowrap;flex:none}
 textarea{width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;min-height:80px;resize:vertical}
 .ev{display:flex;gap:12px;padding-top:10px;align-items:flex-start}.ev i{width:7px;height:7px;border-radius:9px;margin-top:7px;flex:none;background:var(--fa)}
 .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.slot{background:var(--s2);border:1px solid var(--line);outline:2px solid transparent;border-radius:14px;padding:10px;cursor:pointer;text-align:left;color:inherit;transition:outline-color .15s}
+.slot{background:var(--s2);border:1px solid transparent;outline:2px solid transparent;border-radius:14px;padding:10px;cursor:pointer;text-align:left;color:inherit;transition:outline-color .15s}
 .slot.on{outline-color:var(--ac)}.slot.sel{outline-color:var(--info)}
 .dot{width:22px;height:22px;border-radius:99px;border:2px solid #fff3;display:inline-block;vertical-align:middle}
-.list>*{display:flex;gap:12px;align-items:center;padding:11px 10px;margin:0 -10px;border-top:1px solid var(--line);border-radius:12px;transition:background .12s}
+.list>*{display:flex;gap:12px;align-items:center;padding:11px 8px;margin:0 -8px;border-top:1px solid var(--line);transition:background .12s}
 .list>*:first-child{border-top:0}
 .list>[data-i]:hover{background:var(--s2)}
 .thumb{width:84px;height:56px;border-radius:10px;object-fit:cover;background:#000;flex:none;border:1px solid var(--line)}
@@ -107,19 +142,23 @@ textarea{width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:
 .pad .btn{min-height:52px;padding:0}
 .lock{max-width:420px;margin:16px auto 0;text-align:center}
 .lock input{font-size:26px;letter-spacing:.4em;text-align:center;width:100%;padding:14px}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#22262bf2;border:1px solid var(--line2);backdrop-filter:blur(10px);padding:11px 18px;border-radius:99px;opacity:0;transition:.25s;pointer-events:none;z-index:9;max-width:90vw;box-shadow:0 10px 30px -10px #000}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));text-align:center;transform:translateX(-50%) translateY(20px);background:#22262bf2;border:1px solid var(--line2);backdrop-filter:blur(10px);padding:11px 18px;border-radius:99px;opacity:0;transition:.25s;pointer-events:none;z-index:9;max-width:90vw;box-shadow:0 10px 30px -10px #000}
 .toast.show{opacity:1;transform:translateX(-50%)}
 .hide{display:none!important}
 a{color:var(--info)}
-.chip{background:var(--s2);border:1px solid var(--line);padding:5px 10px;border-radius:99px;font-size:12px;font-weight:600}
+.chip{background:var(--s2);padding:5px 10px;border-radius:8px;font-size:12px;font-weight:600}
 dialog{background:var(--s1);color:var(--tx);border:1px solid var(--line2);border-radius:var(--r);padding:22px;max-width:min(440px,92vw);width:100%;box-shadow:0 30px 80px -20px #000}
 dialog::backdrop{background:#000b;backdrop-filter:blur(4px)}
 label.ck{display:flex;align-items:center;gap:10px;padding:6px 0;cursor:pointer}
 label.ck input{width:18px;height:18px;accent-color:var(--ac)}
 details>summary{list-style:none}details>summary::-webkit-details-marker{display:none}
 details>summary:before{content:"\25B8";display:inline-block;margin-right:6px;transition:transform .15s}details[open]>summary:before{transform:rotate(90deg)}
+.btn.sm.icon{padding:0;width:38px}
+.box+.box,#amsUnits+.card,.box>div+.card{margin-top:12px}#views>div>.box+.box{margin-top:0}
+.seg button{white-space:nowrap}
+@media(max-width:600px){.hd .h{flex:1 0 100%}.hd .btn{flex:1}.seg button{font-size:14px;padding:9px 4px}input[type=time]{min-width:0;flex:1;padding:10px 8px}}
 /* scheduler */
-.sched{margin-top:12px;border:1px solid var(--line);border-radius:16px;background:var(--s2);padding:14px}
+.sched{margin-top:12px;border-radius:12px;background:var(--s2);padding:14px}
 .sched .ttl{display:flex;align-items:center;gap:8px;font-weight:650;margin-bottom:10px}
 .sched .ttl svg{width:18px;height:18px;color:var(--ac)}
 .qrow{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.qrow::-webkit-scrollbar{display:none}
@@ -127,7 +166,7 @@ details>summary:before{content:"\25B8";display:inline-block;margin-right:6px;tra
 .q:hover{border-color:#4a505a}.q.on{background:var(--acbg);border-color:var(--ac);color:var(--ac2)}
 .days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:10px}
 .day{border:1px solid var(--line2);background:var(--s1);border-radius:12px;padding:7px 0;text-align:center;cursor:pointer;transition:.15s}
-.day small{display:block;font-size:10.5px;color:var(--mu);text-transform:uppercase;letter-spacing:.06em}
+.day small{display:block;font-size:11.5px;color:var(--mu)}
 .day b{font-size:17px;font-weight:650}
 .day.on{background:var(--acbg);border-color:var(--ac)}.day.on b{color:var(--ac2)}
 .clock{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:12px}
@@ -139,7 +178,7 @@ details>summary:before{content:"\25B8";display:inline-block;margin-right:6px;tra
 .ampm button{border:1px solid var(--line2);background:var(--s1);border-radius:8px;padding:4px 9px;font-size:12px;font-weight:700;cursor:pointer;color:var(--mu)}.ampm button.on{background:var(--acbg);border-color:var(--ac);color:var(--ac2)}
 .when{margin-top:12px;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--s1);border:1px dashed var(--line2)}
 .when b{flex:1}.when span{color:var(--mu);font-size:13px}
-.sjob{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--s2);margin-top:8px}
+.sjob{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:var(--s2);margin-top:8px}
 .sjob .ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--acbg);color:var(--ac);flex:none}
 .sjob .ic svg{width:19px;height:19px}
 .sjob .cd{font-variant-numeric:tabular-nums;font-weight:650;color:var(--ac2)}
@@ -153,8 +192,8 @@ details>summary:before{content:"\25B8";display:inline-block;margin-right:6px;tra
 .ro #views .v3d-ctl input{pointer-events:auto}
 .ro #views .sched{display:none}
 .sn{filter:blur(5px);user-select:none;transition:filter .2s}.sn.show{filter:none;user-select:text}.sn.tap{cursor:pointer}
-.robar{display:flex;align-items:center;gap:10px;background:var(--s1);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-top:14px;font-size:13px;color:var(--mu)}
-.pthumb{width:52px;height:52px;flex:none;border-radius:10px;background:var(--s2);object-fit:contain;margin-right:12px}
+.robar{display:flex;align-items:center;gap:10px;background:var(--s1);border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:14px;color:var(--mu)}
+.pthumb{width:52px;height:52px;flex:none;border-radius:10px;background:var(--s2);object-fit:contain}
 .v3d-wait{height:var(--v3d-h,380px);display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;border-radius:14px;background:var(--s2);color:var(--mu)}
 @media (max-width:600px){#p3d{--v3d-h:300px}}
 .flow{margin:10px 0 0;max-height:340px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;font:11.5px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
@@ -163,10 +202,10 @@ details>summary:before{content:"\25B8";display:inline-block;margin-right:6px;tra
 <body>
 <div class="wrap">
   <header>
-    <h1 id="pvName">PrintView</h1>
-    <span class="chip" id="piTemp" title="Raspberry Pi CPU temperature" style="margin-right:8px">Pi --</span>
+    <h1><span id="pvName">PrintView</span></h1>
+    <span id="piTemp" title="Raspberry Pi CPU temperature">Pi --</span>
     <span id="conn"></span>
-    <button class="btn sm hide" id="lockBtn" title="Lock this browser">Lock</button>
+    <button class="btn sm icon hide" id="lockBtn" title="Lock this browser" aria-label="Lock this browser"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
   </header>
 
   <div class="grid" id="grid">
@@ -174,9 +213,9 @@ details>summary:before{content:"\25B8";display:inline-block;margin-right:6px;tra
       <div class="cam" id="cam">
         <img id="img" alt="Printer camera">
         <div class="scrim"></div>
-        <div class="offmsg hide" id="offMsg">Parents removed power cord</div>
-        <div class="pill" id="state">CONNECTING</div>
-        <div class="pill hide" id="live">● LIVE</div>
+        <div class="offmsg hide" id="offMsg">Printer offline</div>
+        <div class="pill" id="state">Connecting</div>
+        <div class="pill hide" id="live">● Live</div>
         <div class="cambtns">
           <button class="ib hide" id="camSw" title="Switch camera" style="width:auto;padding:0 12px;font-weight:700;font-size:12px;letter-spacing:.04em"></button>
           <button class="ib hide" id="sndBtn" title="Live sound (master code)"></button>
@@ -190,12 +229,12 @@ details>summary:before{content:"\25B8";display:inline-block;margin-right:6px;tra
         </div>
       </div>
       <div class="card now" id="nowCard">
-        <div class="row"><div class="mu grow" id="wJob" style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">No active print</div><span class="chip" id="wWatch" title="Spaghetti watch">-</span></div>
+        <div class="row"><span class="dot hide" id="wFil" style="width:16px;height:16px;flex:none"></span><div class="mu grow" id="wJob" style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">No active print</div><span class="chip" id="wWatch" title="Spaghetti watch">-</span></div>
         <div class="row hide" id="wIdle" style="margin-top:10px;gap:10px"><div class="grow"><div style="font-size:22px;font-weight:650">Ready</div><div class="mu sm num" id="wIdleT"></div></div>
           <button class="btn pri ro-hide" id="wStartP">Start a print</button></div>
         <div id="wBig"><div class="row" style="align-items:flex-end;margin-top:6px"><div class="big num grow" id="wPct">--%</div>
           <div style="text-align:right;padding-bottom:6px"><div class="num" id="wRem" style="font-size:20px;font-weight:600">--</div><div class="mu sm" id="wEta">remaining</div></div></div>
-        <div class="bar" style="margin-top:12px"><i id="wBar"></i></div>
+        <div style="position:relative;margin-top:14px"><div class="bar" style="height:10px"><i id="wBar"></i></div></div>
         <div class="stats"><div class="stat"><span class="mu sm">Layer</span><b class="num" id="wLayer">--</b></div>
           <div class="stat"><span class="mu sm">Nozzle</span><b class="num" id="wNoz">--</b></div>
           <div class="stat"><span class="mu sm">Bed</span><b class="num" id="wBed">--</b></div></div></div>
@@ -214,7 +253,7 @@ details>summary:before{content:"\25B8";display:inline-block;margin-right:6px;tra
 
     <div id="panel">
       <div class="robar hide" id="robar"><span class="grow" id="roTxt">View only. You can see everything but can't change anything.</span><button class="btn sm pri" id="roCode">Enter code</button></div>
-      <div class="tabs" id="tabs"></div>
+      <nav class="tabs" id="tabs" aria-label="Sections"></nav>
       <div id="views"></div>
     </div>
   </div>
@@ -704,7 +743,7 @@ async function camTick() {
     lastFrame = Date.now(); $("#live").classList.remove("hide");
     setTimeout(camTick, src === "/frame2.jpg" ? 200 : 1000);
   } catch (e) {
-    if (Date.now() - lastFrame > 6000) { $("#live").classList.add("hide"); if (!unlocked) $("#state").textContent = "CAMERA OFFLINE"; }
+    if (Date.now() - lastFrame > 6000) { $("#live").classList.add("hide"); if (!unlocked) $("#state").textContent = "Camera offline"; }
     setTimeout(camTick, 3000);
   }
 }
@@ -804,8 +843,8 @@ async function poll() {
   catch (e) { if (me !== pollGen) return; $("#conn").textContent = "● Offline"; $("#conn").style.color = "var(--bad)"; }
   pollT = setTimeout(poll, document.hidden ? 5000 : 1500);
 }
-const STATES = {RUNNING:["PRINTING","#34d399"],PAUSE:["PAUSED","#ffb224"],PREPARE:["PREPARING","#60a5fa"],SLICING:["PREPARING","#60a5fa"],
-  FINISH:["FINISHED","#34d399"],FAILED:["STOPPED","#ff5d55"],IDLE:["IDLE","#8d929b"]};
+const STATES = {RUNNING:["Printing","#34d399"],PAUSE:["Paused","#ffb224"],PREPARE:["Preparing","#60a5fa"],SLICING:["Preparing","#60a5fa"],
+  FINISH:["Finished","#34d399"],FAILED:["Stopped","#ff5d55"],IDLE:["Idle","#a9b0b7"]};
 const mins = m => m == null || m < 0 ? "--" : (m >= 60 ? Math.floor(m / 60) + "h " + String(Math.floor(m % 60)).padStart(2, "0") + "m" : Math.floor(m) + "m");
 const deg = (v, t) => v == null ? "--" : Math.round(v) + "°" + (t > 0 ? " / " + Math.round(t) + "°" : "");
 const active = s => ["RUNNING", "PAUSE", "PREPARE"].includes(s);
@@ -813,10 +852,11 @@ const active = s => ["RUNNING", "PAUSE", "PREPARE"].includes(s);
 function render() {
   const s = status, p = s.printer, cm = s.camera;
   const st = STATES[p.state] || [p.state, "#8d929b"];
-  $("#state").textContent = p.connected ? "● " + st[0] : "● PRINTER OFFLINE";
+  $("#state").textContent = p.connected ? "● " + st[0] : "● Printer offline";
   $("#offMsg").classList.toggle("hide", !!p.connected);
+  if (!GAME.on) $("#offMsg").textContent = (s.settings && s.settings.offline_msg) || "Printer offline";
   $("#state").style.color = p.connected ? st[1] : "var(--bad)";
-  $("#conn").textContent = p.connected && cm.connected ? "● Connected" : "● " + (!p.connected ? "Printer offline" : "Camera offline");
+  $("#conn").textContent = p.connected && cm.connected ? "● Online" : "● " + (!p.connected ? "Printer offline" : "Camera offline");
   $("#conn").style.color = p.connected && cm.connected ? "var(--ok)" : "var(--bad)";
   $("#lightBtn").innerHTML = p.light ? IC.bulbOn : IC.bulb;
   const pct = p.percent != null && p.state !== "IDLE" ? p.percent + "%" : "--%";
@@ -870,13 +910,15 @@ function bedServo(b) { window._bc = b;
 
 // ------------------------------------------------------------ tabs
 const VIEWS = {};
+// on a phone, tapping the small camera strip goes back to the big one
+$("#cam").addEventListener("click", e => { if (tab !== "printtab" && matchMedia("(max-width:959px)").matches && !document.fullscreenElement && !e.target.closest("button")) { tab = "printtab"; renderTabs(); } });
 // a tab made of several views, each in its own box
 function compose(...parts) {
   return {
     build(el) {
       this.live = parts.map(([v, arg, when]) => {
         if (when && !when()) return null;
-        const box = document.createElement("div"); el.appendChild(box);
+        const box = document.createElement("div"); box.className = "box"; el.appendChild(box);
         const view = typeof v === "string" ? VIEWS[v] : v;
         view.build(box, arg);
         return view;
@@ -889,13 +931,16 @@ const printing = () => status && active(status.printer.state);
 // Print: what's printing and what's next · Control: move, heat, speed · AMS: filament and spools · Safety: spaghetti and plate
 // History: past prints, timelapses, stats · Settings: how PrintView behaves · Info: what the printer reports
 const TABS = [["printtab", "Print"], ["control", "Move & heat"], ["amstab", "Filament"], ["safety", "Fail detection"], ["historytab", "Past prints"], ["more", "More"]];
-// fade the edge of the tab bar when more tabs are hidden off to the side
-function tabFade() {
-  const t = $("#tabs"); if (!t) return;
-  const f = () => { t.classList.toggle("fadeR", t.scrollLeft + t.clientWidth < t.scrollWidth - 4); t.classList.toggle("fadeL", t.scrollLeft > 4); };
-  if (!t.dataset.fade) { t.dataset.fade = 1; t.addEventListener("scroll", f, {passive: true}); window.addEventListener("resize", f); }
-  f();
-}
+const svgi = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+// icon and short name for the bar at the bottom of a phone
+const NAV = {
+  printtab: ["Print", svgi('<path d="M4 4h16v4H4zM10 8v3l2 3 2-3V8M5 20h14M8 17h8"/>')],
+  control: ["Move", svgi('<path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/>')],
+  amstab: ["Filament", svgi('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="2"/>')],
+  safety: ["Detect", svgi('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>')],
+  historytab: ["History", svgi('<path d="M4 5v5h5"/><path d="M4.6 10A8 8 0 1 1 4 13"/><path d="M12 8v4.5l3 2"/>')],
+  more: ["More", svgi('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>')]
+};
 // one plain sentence under the tabs saying what the open tab is for
 const TAB_HELP = {
   printtab: "Start a print from the SD card, schedule one for later, or line prints up in the queue.",
@@ -924,13 +969,14 @@ VIEWS.more = {
 };
 function renderTabs() {
   const tabs = tabList();
-  $("#tabs").innerHTML = tabs.map(([k, n]) => `<button data-k="${k}" class="${k === tab ? "on" : ""}"${k === "admin" ? ' style="color:var(--ac)"' : ""}>${n}</button>`).join("");
+  const narrow = matchMedia("(max-width:959px)").matches, was = $("#grid").dataset.tab;
+  $("#grid").dataset.tab = tab;
+  if (was && was !== tab && narrow) window.scrollTo(0, 0);
+  $("#tabs").innerHTML = tabs.map(([k, n]) => `<button data-k="${k}" class="${k === tab ? "on" : ""}" aria-label="${n}"${k === tab ? ' aria-current="page"' : ""}>${NAV[k][1]}<span>${NAV[k][0]}</span></button>`).join("");
   $("#tabs").querySelectorAll("button").forEach(b => b.onclick = () => { tab = b.dataset.k; renderTabs(); });
   let help = $("#tabHelp");
-  if (!help) { help = document.createElement("div"); help.id = "tabHelp"; help.className = "mu sm"; help.style.cssText = "margin:10px 4px 2px"; $("#tabs").after(help); }
-  help.textContent = TAB_HELP[tab] || "";
-  const on = $("#tabs").querySelector("button.on"); if (on && on.scrollIntoView) on.scrollIntoView({block: "nearest", inline: "nearest"});
-  tabFade();
+  if (!help) { help = document.createElement("div"); help.id = "tabHelp"; help.className = "ttl2"; $("#tabs").after(help); help.onclick = () => eggTap("title", 5, () => tab === "safety" && spaghetti()); }
+  help.innerHTML = `<h2>${(tabs.find(t => t[0] === tab) || ["", ""])[1]}</h2><p>${TAB_HELP[tab] || ""}</p>`;
   const v = VIEWS[tab];
   $("#views").innerHTML = "";
   const el = document.createElement("div");
@@ -938,6 +984,15 @@ function renderTabs() {
   v.build(el);
   if (status && v.update) v.update(status);
 }
+
+// The color of the filament in the nozzle, lightened if it's too dark to see on this page
+function filColor(p) {
+  const a = p.ams || {}, t = (a.trays || []).find(x => x.active) || (a.external && a.external.active ? a.external : null);
+  if (!t || !/^#[0-9a-f]{6}$/i.test(t.color || "")) return null;
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(t.color.substr(i, 2), 16) / 255), lum = .2126 * r + .7152 * g + .0722 * b;
+  return {real: t.color, shown: lum < .16 ? `color-mix(in srgb, ${t.color} 45%, #aab2ba)` : t.color, name: t.name || t.type || "Filament"};
+}
+const reel = (color, left, empty) => empty ? '<span class="reel none"></span>' : `<span class="reel" style="--c:${/^#[0-9a-f]{6}$/i.test(color || "") ? color : "#59616a"};--r:${left == null || left < 0 ? 100 : Math.max(4, Math.min(100, left))}"></span>`;
 
 // ---------- Status card under the camera (every tab, locked or not)
 const NOW = {
@@ -953,7 +1008,10 @@ const NOW = {
     const has = p.percent != null && p.state !== "IDLE";
     $("#wPct").textContent = has ? p.percent + "%" : "--%";
     $("#wBar").style.width = (has ? p.percent : 0) + "%";
-    $("#wBar").style.background = p.state === "FAILED" ? "var(--bad)" : p.state === "FINISH" ? "var(--ok)" : "var(--ac)";
+    const fc = filColor(p);
+    $("#wBar").style.background = p.state === "FAILED" ? "var(--bad)" : p.state === "FINISH" ? "var(--ok)" : fc ? fc.shown : "var(--ac)";
+    $("#wFil").classList.toggle("hide", !(fc && act)); if (fc) { $("#wFil").style.background = fc.real; $("#wFil").title = fc.name + " loaded"; }
+    eggs(p, has);
     const pr = s.predict && s.predict.done_at ? s.predict : null;
     $("#wRem").textContent = act ? mins(pr ? Math.round(pr.remaining_min) : p.remaining_min) : "--";
     $("#wEta").textContent = act && pr ? "Done at " + new Date(pr.done_at * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) + " \u00b1" + pr.pm_min + "m"
@@ -1116,7 +1174,7 @@ const CTL = {
       <label class="ck"><input type="checkbox" id="cbBed" checked>Bed leveling</label><label class="ck"><input type="checkbox" id="cbVib" checked>Vibration compensation</label>
       <label class="ck"><input type="checkbox" id="cbMot">Motor noise cancellation</label>
       <button class="btn sm pri" id="cCal" style="margin-top:8px">Start calibration</button></div>`,
-  plate: `<div class="card"><div class="row"><div class="h grow" style="margin:0">Clear-plate check</div><span class="chip" id="pcChip">-</span></div>
+  plate: `<div class="card"><div class="row"><div class="h grow" style="margin:0">Clear plate check</div><span class="chip" id="pcChip">-</span></div>
       <div class="mu sm" style="margin:8px 0 10px">When a print starts, the Pi looks at the bed and sends a phone notification if something may still be on it. It learns your clear plate from the examples below.</div>
       <div class="row" style="align-items:flex-start;gap:12px"><img id="pcImg" alt="" style="width:160px;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:var(--s2)">
         <div class="grow sm" id="pcTxt" style="line-height:1.6"></div></div>
@@ -1191,6 +1249,7 @@ VIEWS.controls = {
     const opt = p.options || {};
     for (const k of ["startup_read", "tray_read", "remain_calc"]) { const c = $(`[data-amsopt=${k}]`); if (c && document.activeElement !== c) c.checked = !!opt["ams_" + k]; }
     for (const k of ["auto_recovery", "auto_switch_filament"]) { const c = $(`[data-opt=${k}]`); if (c) c.checked = !!opt[k]; }
+    if ($("#cMoveLock")) $("#cMoveLock").parentNode.classList.toggle("locked", !!p.busy);
     if ($("#cMoveLock")) $("#cMoveLock").textContent = p.busy ? "Moving is locked while a print is running or paused." : "";
     document.querySelectorAll("[data-jog],#cMotors,[data-ex]").forEach(b => b.disabled = !!p.busy);
     if ($("#cCal")) $("#cCal").disabled = !!p.busy;
@@ -1358,23 +1417,20 @@ VIEWS.ams = {
     this.sig = sig;
     const hum = u => u.humidity_pct != null ? u.humidity_pct + "%" : u.humidity_level != null ? u.humidity_level + " / 5" : "--";
     const humNote = u => u.humidity_pct != null ? (u.humidity_pct > 40 ? "Damp" : u.humidity_pct > 25 ? "OK" : "Dry") : u.humidity_level != null ? (u.humidity_level <= 2 ? "Damp" : u.humidity_level <= 3 ? "OK" : "Dry") : "";
-    const slotRow = t => `<div><span class="dot" style="background:${t.color || "transparent"};width:28px;height:28px"></span>
-      <div class="grow"><div style="font-weight:600">${t.empty ? "Empty" : esc(t.type)}${t.name ? ` <span class="mu sm">${esc(t.name)}</span>` : ""}${t.active ? ' <span class="chip" style="color:var(--ac)">in use</span>' : ""}</div>
-        <div class="fa sm">Slot ${t.tray}${t.color && !t.empty ? " · " + esc(t.color.toUpperCase()) : ""}${t.remain != null && t.remain >= 0 && !t.empty ? " · " + t.remain + "% left" : ""}${t.k != null && t.k >= 0 && !t.empty ? " · K " + t.k.toFixed(3) : ""}</div>
-        ${t.remain != null && t.remain >= 0 && !t.empty ? `<div class="bar" style="height:5px;margin-top:6px;max-width:220px"><i style="width:${t.remain}%;background:${t.remain < 15 ? "var(--bad)" : "var(--ac)"}"></i></div>` : ""}</div>
-      <button class="btn sm" data-aload="${t.slot}" ${t.empty || t.active ? "disabled" : ""}>Load</button><button class="btn sm" data-aedit="${t.slot}">Set</button><button class="btn sm" data-apa="${t.slot}" title="Pressure advance">K</button><button class="btn sm" data-arfid="${t.slot}" title="Re-read RFID">RFID</button></div>`;
+    const label = t => t.empty ? "Empty" : esc(t.name ? (t.name.toUpperCase().startsWith((t.type || "").toUpperCase()) ? t.name : t.type + ", " + t.name) : t.type);
+    const slotRow = t => `<div class="spool">${reel(t.color, t.remain, t.empty)}
+      <div class="grow"><div style="font-weight:600">${label(t)}${t.active ? ' <span class="chip" style="color:var(--ac);margin-left:4px">In use</span>' : ""}</div>
+        <div class="mu sm">Slot ${t.tray}${t.remain != null && t.remain >= 0 && !t.empty ? `, <span style="${t.remain < 15 ? "color:var(--bad);font-weight:600" : ""}">${t.remain}% left</span>` : ""}</div></div>
+      <div class="acts"><button class="btn sm" data-aload="${t.slot}" ${t.empty || t.active ? "disabled" : ""}>Load</button><button class="btn sm" data-aedit="${t.slot}">Edit</button><button class="btn sm num" data-apa="${t.slot}" title="Pressure advance (K value)">K${t.k != null && t.k >= 0 && !t.empty ? " " + t.k.toFixed(3) : ""}</button><button class="btn sm" data-arfid="${t.slot}" title="Read the spool's RFID tag again">RFID</button></div></div>`;
     let html = units.map(u => `<div class="card">
         <div class="row"><div style="font-weight:650;font-size:17px" class="grow">${amsName(u.unit)}</div>
-          <span class="chip" style="color:${u.drying ? "var(--ac)" : "var(--mu)"}">${u.drying ? "Drying" : "Not drying"}</span></div>
-        <div class="stats">
-          <div class="stat"><span class="mu sm">Temperature</span><b class="num">${u.temp != null ? Math.round(u.temp) + "°C" : "--"}</b></div>
-          <div class="stat"><span class="mu sm">Humidity</span><b class="num">${hum(u)}</b><span class="fa sm">${humNote(u)}</span></div>
-          <div class="stat"><span class="mu sm">Drying left</span><b class="num">${u.drying ? mins(u.dry_min_left) : "--"}</b></div></div>
-        <div class="list" style="margin-top:12px">${trays.filter(t => t.unit === u.unit).map(slotRow).join("") || '<div class="mu">No slots reported.</div>'}</div></div>`).join("");
+          ${u.drying ? `<span class="chip" style="color:var(--ac)">Drying, ${mins(u.dry_min_left)} left</span>` : ""}</div>
+        <div class="facts"><span>${u.temp != null ? Math.round(u.temp) + "°C inside" : "Temperature unknown"}</span><span>Humidity ${hum(u)}${humNote(u) ? ` (${humNote(u).toLowerCase()})` : ""}</span></div>
+        <div>${trays.filter(t => t.unit === u.unit).map(slotRow).join("") || '<div class="mu">No slots reported.</div>'}</div></div>`).join("");
     if (!units.length) html = '<div class="card mu">No AMS found.</div>';
-    html += `<div class="card"><div class="h">External spool</div><div class="list">${ext ? `<div><span class="dot" style="background:${ext.color || "transparent"};width:28px;height:28px"></span>
-      <div class="grow"><div style="font-weight:600">${ext.type ? esc(ext.type) : "Not set"}${ext.active ? ' <span class="chip" style="color:var(--ac)">in use</span>' : ""}</div></div>
-      <button class="btn sm" data-aedit="254">Set</button><button class="btn sm" data-apa="254">K</button></div>` : '<div class="mu">Not reported.</div>'}</div></div>`;
+    html += `<div class="card"><div class="h">External spool</div><div>${ext ? `<div class="spool" style="padding-top:0">${reel(ext.color, null, !ext.type)}
+      <div class="grow"><div style="font-weight:600">${ext.type ? esc(ext.type) : "Not set"}${ext.active ? ' <span class="chip" style="color:var(--ac);margin-left:4px">In use</span>' : ""}</div></div>
+      <div class="acts"><button class="btn sm" data-aedit="254">Edit</button><button class="btn sm" data-apa="254">K</button></div></div>` : '<div class="mu">Not reported.</div>'}</div></div>`;
     $("#amsUnits").innerHTML = html;
     const find = slot => slot === 254 ? Object.assign({slot: 254, unit: "ext", tray: "spool", empty: !(ext && ext.type)}, ext || {}) : trays.find(t => t.slot === slot);
     $("#amsUnits").querySelectorAll("[data-aload]").forEach(b => b.onclick = () => { const t = find(+b.dataset.aload); confirmBox("Load this slot?", `${amsName(t.unit)} · slot ${t.tray} · ${t.type}`, "Load", () => cmd("ams_load", {tray: t.slot}, "Loading...")); });
@@ -1437,7 +1493,7 @@ async function load3d(f, plate) {
 // ---------- Print from SD
 VIEWS.print = {
   build(el) {
-    el.innerHTML = `<div class="card"><div class="row"><div class="h grow" style="margin:0">Files on the SD card</div><a class="btn sm ro-ok nav" href="${BASE}/slicer" target="_blank" rel="noopener" style="margin-right:6px" title="Slice an STL, STEP or 3MF in your browser and send it to the printer">Slicer</a><button class="btn sm" id="pUp" style="margin-right:6px">Upload</button><button class="btn sm nav" id="pRef">Refresh</button></div>
+    el.innerHTML = `<div class="card"><div class="hd"><div class="h">Files on the SD card</div><a class="btn sm ro-ok nav" href="${BASE}/slicer" target="_blank" rel="noopener" title="Slice an STL, STEP or 3MF in your browser and send it to the printer">Slicer</a><button class="btn sm" id="pUp">Upload</button><button class="btn sm nav" id="pRef">Refresh</button></div>
       <div class="mu sm" id="pUpMsg" style="margin-top:6px"></div>
       <div class="row" style="margin-top:10px;gap:6px"><input type="text" id="pQ" class="grow nav" placeholder="Search files"><select id="pSort" class="nav"><option value="new">Newest</option><option value="old">Oldest</option><option value="az">Name A-Z</option><option value="big">Biggest</option></select></div>
       <div class="list" id="pList" style="margin-top:10px"><div class="skel"></div><div class="skel"></div></div>
@@ -1641,15 +1697,17 @@ VIEWS.history = {
     try { const r = await api("/api/report"); $("#hRep").innerHTML = r.lines.map(esc).join("<br>"); } catch (e) { $("#hRep").textContent = e.message; }
     try {
       const it = (await api("/api/history")).items || [];
-      $("#hList").innerHTML = it.length ? it.map(x => `<div class="row" style="gap:12px;margin:10px 0;align-items:flex-start">
-        ${x.photo ? `<img src="${BASE}/api/history/photo/${x.photo}" loading="lazy" style="width:120px;border-radius:10px">` : '<div style="width:120px;height:68px;border-radius:10px;background:var(--s2)"></div>'}
-        <div class="grow"><b class="wrapany">${esc(x.job)}</b><div class="fa sm">${new Date(x.end * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"})} · ${mins(x.minutes)}${x.layers ? " · " + x.layers + " layers" : ""}</div>
-        <div class="sm" style="color:${x.result === "done" ? "var(--ok)" : "var(--bad)"}">${x.result === "done" ? "Finished" : "Failed at " + (x.percent ?? "?") + "%" + (x.cause ? ": " + esc(x.cause) : "")}</div>
-        ${x.grams ? `<div class="fa sm">${Math.round(x.grams)} g · ${x.meters} m${x.cost != null ? " · " + esc(this.cur) + x.cost.toFixed(2) : ""}${(x.filaments || []).length > 1 ? " (" + x.filaments.map(f => esc(f.type) + " " + Math.round(f.g) + " g").join(", ") + ")" : ""}</div>` : ""}
+      $("#hList").innerHTML = it.length ? it.map(x => `<div class="hist">
+        ${x.photo ? `<img class="ph" src="${BASE}/api/history/photo/${x.photo}" loading="lazy" alt="">` : '<div class="ph"></div>'}
+        <div class="grow"><b class="two">${esc(x.job)}</b>
+        <div class="sm" style="font-weight:600;color:${x.result === "done" ? "var(--ok)" : "var(--bad)"}">${x.result === "done" ? "Finished" : "Failed at " + (x.percent ?? "?") + "%" + (x.cause ? ", " + esc(x.cause) : "")} <span class="mu" style="font-weight:400">${new Date(x.end * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"})}</span></div>
+        <div class="mu sm">${mins(x.minutes)}${x.layers ? ", " + x.layers + " layers" : ""}${x.grams ? ", " + Math.round(x.grams) + " g" : ""}${x.cost != null ? ", " + esc(this.cur) + x.cost.toFixed(2) : ""}</div>
+        ${(x.filaments || []).length > 1 ? `<div class="fa sm">${x.filaments.map(f => esc(f.type) + " " + Math.round(f.g) + " g").join(", ")}</div>` : ""}
         ${x.est_minutes && x.result === "done" ? `<div class="fa sm">Estimated ${mins(x.est_minutes)}, took ${mins(x.print_minutes ?? x.minutes)}${x.paused_minutes ? " (+" + mins(x.paused_minutes) + " paused)" : ""}</div>` : ""}
-        <div class="stars" data-h="${x.id}" style="margin-top:4px">${[1, 2, 3, 4, 5].map(n => `<button class="star${(x.stars || 0) >= n ? " on" : ""}" data-n="${n}" ${readOnly ? "disabled" : ""}>&#9733;</button>`).join("")}</div>
-        ${readOnly ? (x.note ? `<div class="sm" style="margin-top:4px;white-space:pre-line">${esc(x.note)}</div>` : "") : `<textarea class="hnote" data-h="${x.id}" rows="1" placeholder="Add a note (like: warped corner, use a brim)" style="margin-top:6px;min-height:0">${esc(x.note || "")}</textarea>`}
-        ${x.timelapse ? `<a class="btn sm ro-ok" style="margin-top:6px" href="${BASE}/api/timelapse/${x.timelapse}/timelapse.mp4" target="_blank">Timelapse</a>` : ""}</div></div>`).join("") : '<div class="mu">Prints show up here when they finish.</div>';
+        <div class="row w" style="gap:4px 14px"><div class="stars" data-h="${x.id}" style="margin-left:-2px">${[1, 2, 3, 4, 5].map(n => `<button class="star${(x.stars || 0) >= n ? " on" : ""}" data-n="${n}" aria-label="${n} star${n > 1 ? "s" : ""}" ${readOnly ? "disabled" : ""}>&#9733;</button>`).join("")}</div>
+        ${x.timelapse ? `<a class="lnk" href="${BASE}/api/timelapse/${x.timelapse}/timelapse.mp4" target="_blank">Timelapse</a>` : ""}${readOnly || x.note ? "" : '<button class="lnk" data-note="1">Add a note</button>'}</div>
+        ${readOnly ? (x.note ? `<div class="sm" style="white-space:pre-line">${esc(x.note)}</div>` : "") : `<textarea class="hnote${x.note ? "" : " hide"}" data-h="${x.id}" rows="2" placeholder="Like: warped corner, use a brim" style="margin-top:4px;min-height:0">${esc(x.note || "")}</textarea>`}</div></div>`).join("") : '<div class="mu">Prints show up here when they finish.</div>';
+      $("#hList").querySelectorAll("[data-note]").forEach(b => b.onclick = () => { const t = b.closest(".hist").querySelector(".hnote"); t.classList.remove("hide"); b.remove(); t.focus(); });
       $("#hList").querySelectorAll(".stars button").forEach(b => b.onclick = async () => {
         const hid = b.parentNode.dataset.h, n = +b.dataset.n;
         try { await api("/api/history/" + hid + "/note", {stars: n}); b.parentNode.querySelectorAll("button").forEach(x => x.classList.toggle("on", +x.dataset.n <= n)); } catch (e) { toast(e.message); }
@@ -1762,7 +1820,7 @@ VIEWS.job = {
 // ---------- Timelapses
 VIEWS.timelapses = {
   build(el) {
-    el.innerHTML = `<div class="card"><div class="row"><div class="h grow" style="margin:0">Made by the Pi (per layer)</div><button class="btn sm nav" id="tAll" title="Join every timelapse, oldest first, into one full-quality video">Export all into one video</button></div>
+    el.innerHTML = `<div class="card"><div class="hd"><div class="h">Made by the Pi</div><button class="btn sm nav" id="tAll" title="Join every timelapse, oldest first, into one full-quality video">Export all into one video</button></div>
       <div id="tAllSt" class="fa sm" style="margin-top:6px"></div>
       <div class="list" id="tPi" style="margin-top:10px"><div class="mu">Loading...</div></div></div>
       <div class="card"><div class="row"><div class="h grow" style="margin:0">From the printer's SD card</div><button class="btn sm nav" id="tRef">Refresh</button></div>
@@ -1948,8 +2006,8 @@ VIEWS.flow = {
 // ---------- Print queue
 VIEWS.queue = {
   build(el) {
-    el.innerHTML = `<div class="card"><div class="row"><div class="h grow" style="margin:0">Print queue</div><button class="btn sm go ro-hide" id="qNext">Start next</button></div>
-      <div class="mu sm" style="margin-top:6px">Open a file below and tap "Add to queue". Nothing starts by itself: when a print is done, tap Start next. The Pi checks the plate is clear and the spools have enough filament first.</div>
+    el.innerHTML = `<div class="card" id="qCard"><div class="hd"><div class="h">Print queue</div><button class="btn sm go ro-hide" id="qNext">Start next</button></div>
+      <div class="mu sm" style="margin-top:4px" id="qHelp"></div>
       <div class="list" id="qList" style="margin-top:8px"><div class="mu sm">Loading...</div></div></div>`;
     $("#qNext").onclick = () => { const q = (status && status.queue) || {}; if (q.next) startNext(q.next.name); };
     this.load();
@@ -1963,7 +2021,9 @@ VIEWS.queue = {
         <div class="grow" style="min-width:0"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.name.replace(/(\.gcode)?\.3mf$/i, ""))}</div>
         <div class="fa sm">Plate ${x.plate}${x.body.speed && x.body.speed != 2 ? " · " + ["", "Silent", "Standard", "Sport", "Ludicrous"][x.body.speed] : ""}</div></div>
         <span class="ro-hide" style="display:flex;gap:4px"><button class="btn sm icon" data-qm="${x.id}" data-d="-1" title="Move up" ${i ? "" : "disabled"}>↑</button><button class="btn sm icon" data-qm="${x.id}" data-d="1" title="Move down" ${i < it.length - 1 ? "" : "disabled"}>↓</button>
-        <button class="btn sm bad icon" data-qr="${x.id}" title="Remove">${IC.trash}</button></span></div>`).join("") : '<div class="mu sm">The queue is empty.</div>';
+        <button class="btn sm bad icon" data-qr="${x.id}" title="Remove">${IC.trash}</button></span></div>`).join("") : '';
+      $("#qCard").classList.toggle("qempty", !it.length); $("#qNext").classList.toggle("hide", !it.length);
+      $("#qHelp").textContent = it.length ? "When a print is done, tap Start next. The Pi checks the plate and the spools first." : "Nothing in line. Open a file and choose Add to queue; nothing starts by itself.";
       $("#qNext").disabled = !it.length;
       $("#qList").querySelectorAll("[data-qm]").forEach(b => b.onclick = async () => { try { await api("/api/queue/" + b.dataset.qm + "/move", {delta: +b.dataset.d}); this.load(); } catch (e) { toast(e.message); } });
       $("#qList").querySelectorAll("[data-qr]").forEach(b => b.onclick = async () => { try { await api("/api/queue/" + b.dataset.qr + "/remove", {}); this.load(); } catch (e) { toast(e.message); } });
@@ -2035,11 +2095,10 @@ VIEWS.spools = {
       const rows = j.spools.filter(r => !r.empty);
       $("#spList").innerHTML = rows.length ? rows.map(r => {
         const pct = r.left_g != null && r.full_g ? Math.max(0, Math.min(100, r.left_g * 100 / r.full_g)) : null;
-        const where = r.slot === 254 ? "External" : amsName(r.unit) + " · " + r.tray;
-        return `<div class="row" style="padding:8px 0;gap:10px;border-bottom:1px solid var(--line)"><span class="dot" style="background:${esc(r.color || "transparent")}"></span>
-          <div class="grow" style="min-width:0"><div style="font-weight:600">${esc(where)} · ${esc(r.type)}</div>
-          <div class="bar" style="margin:6px 0 4px;height:6px"><i style="width:${pct ?? 0}%;background:${pct != null && pct < 15 ? "var(--bad)" : "var(--ac)"}"></i></div>
-          <div class="fa sm">${r.left_g != null ? r.left_g + " g left" + (r.source === "rfid" ? " (from the spool's tag)" : "") : "Unknown, type the grams"}</div></div>
+        const where = r.slot === 254 ? "External" : amsName(r.unit) + " slot " + r.tray;
+        return `<div class="row" style="padding:8px 0;gap:10px;border-bottom:1px solid var(--line)">${reel(r.color, pct)}
+          <div class="grow" style="min-width:0"><div style="font-weight:600">${esc(r.type)} <span class="mu" style="font-weight:400">${esc(where)}</span></div>
+          <div class="fa sm">${r.left_g != null ? r.left_g + " g left" + (pct != null && pct < 15 ? ", running low" : "") + (r.source === "rfid" ? " (from the spool's tag)" : "") : "Unknown, type the grams"}</div></div>
           ${r.source === "rfid" || readOnly ? "" : `<input type="number" min="0" max="5000" step="10" placeholder="grams" data-sp="${r.slot}" style="width:90px"><button class="btn sm pri" data-spset="${r.slot}">Set</button>`}</div>`;
       }).join("") : '<div class="mu sm">No spools loaded.</div>';
       $("#spList").querySelectorAll("[data-spset]").forEach(b => b.onclick = async () => {
@@ -2064,7 +2123,9 @@ VIEWS.prefs = {
     const sw = (id, t, d) => `<div class="row" style="padding:6px 0"><div class="grow"><div style="font-weight:600">${t}</div>${d ? `<div class="mu sm">${d}</div>` : ""}</div><label class="sw"><input type="checkbox" id="${id}"><span></span></label></div>`;
     el.innerHTML = `<div class="card"><div class="h">Printer</div>
       <div class="row" style="gap:8px"><div class="grow"><div style="font-weight:600">Name</div><div class="mu sm">Shown at the top of the website and app, and in alerts</div></div>
-        <input type="text" id="sfName" maxlength="40" placeholder="PrintView" style="width:180px"></div></div>
+        <input type="text" id="sfName" maxlength="40" placeholder="PrintView" style="width:180px"></div>
+      <div class="row" style="gap:8px;margin-top:14px"><div class="grow"><div style="font-weight:600">Message when the printer is off</div><div class="mu sm">Shown over the camera picture</div></div>
+        <input type="text" id="sfOff" maxlength="60" placeholder="Printer offline" style="width:180px"></div></div>
       <div class="card"><div class="row"><div class="h grow" style="margin:0">Quiet hours</div><span class="chip hide" id="sfQNow" style="color:var(--ac)">On now</span></div>
       ${sw("sfQuiet", "Use quiet hours", "A running print switches to Silent speed during these hours, and back after")}
       <div class="row w" style="gap:8px;margin:4px 0 6px"><span class="mu sm">From</span><input type="time" id="sfQs" style="width:170px"><span class="mu sm">to</span><input type="time" id="sfQe" style="width:170px"></div>
@@ -2076,7 +2137,7 @@ VIEWS.prefs = {
       <div class="card"><div class="h">Videos and website</div>
       ${sw("sfPub", "Show print stats to everyone", "The small stats under the status card")}</div>`;
     const S = (id, k) => $(id).onchange = e => setting({[k]: e.target.type === "checkbox" ? e.target.checked : e.target.value}, "Saved");
-    S("#sfName", "printer_name"); S("#sfQuiet", "quiet_on"); S("#sfQs", "quiet_start"); S("#sfQe", "quiet_end");
+    S("#sfName", "printer_name"); S("#sfOff", "offline_msg"); S("#sfQuiet", "quiet_on"); S("#sfQs", "quiet_start"); S("#sfQe", "quiet_end");
     S("#sfCool", "finish_cooldown"); S("#sfPub", "public_stats");
     $("#sfLight").onchange = e => setting({finish_light_off_min: +e.target.value}, "Saved");
     if (readOnly) el.querySelectorAll("input,select").forEach(i => i.disabled = true);
@@ -2084,7 +2145,7 @@ VIEWS.prefs = {
   update(s) {
     const st = s.settings || {}, a = document.activeElement;
     const v = (id, val) => { const e = $(id); if (e && e !== a) { if (e.type === "checkbox") e.checked = !!val; else e.value = val ?? ""; } };
-    v("#sfName", st.printer_name); v("#sfQuiet", st.quiet_on); v("#sfQs", st.quiet_start); v("#sfQe", st.quiet_end);
+    v("#sfName", st.printer_name); v("#sfOff", st.offline_msg); v("#sfQuiet", st.quiet_on); v("#sfQs", st.quiet_start); v("#sfQe", st.quiet_end);
     v("#sfCool", st.finish_cooldown); v("#sfLight", String(st.finish_light_off_min ?? 10));
     v("#sfPub", st.public_stats !== false);
     const au = s.automation || {};
@@ -2363,6 +2424,92 @@ function mapZoom() {
   draw();
 }
 
+// ------------------------------------------------------------ easter eggs
+// Just for fun, only on this screen. Nothing here ever sends anything to the printer.
+const eggN = {};
+function eggTap(k, n, fn) {
+  const e = eggN[k] = eggN[k] && Date.now() - eggN[k].t < 1500 ? eggN[k] : {n: 0};
+  e.t = Date.now(); if (++e.n >= n) { e.n = 0; fn(); }
+}
+const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+// a full-screen canvas for a few seconds
+function fun(ms, draw) {
+  if (calm() || document.querySelector(".fun")) return;
+  const c = document.createElement("canvas"), g = c.getContext("2d"), t0 = performance.now();
+  c.className = "fun"; c.width = innerWidth; c.height = innerHeight; document.body.appendChild(c);
+  const step = t => { t -= t0; if (t > ms) return c.remove(); g.clearRect(0, 0, c.width, c.height); g.globalAlpha = Math.min(1, (ms - t) / 600); draw(g, t / 1000, c.width, c.height); requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+// 1. tap the page title of Fail detection five times (or type "spaghetti")
+function spaghetti() {
+  toast("Spaghetti detected. Dinner is ready.");
+  const N = [...Array(46)].map(() => ({x: Math.random(), y: -Math.random() * 1.3, v: .35 + Math.random() * .35, l: 70 + Math.random() * 120, p: Math.random() * 7, w: 3 + Math.random() * 3}));
+  const col = (status && filColor(status.printer) || {}).shown || "#f2d48a";
+  fun(5200, (g, t, W, H) => {
+    g.strokeStyle = getComputedStyle(document.body).getPropertyValue("--ac"); g.lineCap = "round";
+    N.forEach((n, i) => { g.strokeStyle = i % 3 ? "#f2d48a" : col.startsWith("#") ? col : "#f2d48a"; g.lineWidth = n.w; g.beginPath();
+      for (let k = 0; k <= 14; k++) { const x = n.x * W + Math.sin(k * .7 + n.p + t * 3) * 16, y = (n.y + n.v * t) * H + k * n.l / 14; k ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); });
+  });
+}
+// 2. a print finishes while you watch: scraps of the filament it was made from
+function confetti(colors) {
+  const N = [...Array(130)].map((_, i) => ({x: .5 + (Math.random() - .5) * .3, vx: (Math.random() - .5) * 1.1, vy: -.75 - Math.random() * .7, r: Math.random() * 7, c: colors[i % colors.length], s: 5 + Math.random() * 7}));
+  fun(4200, (g, t, W, H) => N.forEach(n => { g.save(); g.translate((n.x + n.vx * t) * W, H * (.95 + n.vy * t + .62 * t * t)); g.rotate(n.r + t * 5); g.fillStyle = n.c; g.fillRect(-n.s / 2, -n.s / 5, n.s, n.s / 2.5); g.restore(); }));
+}
+// 3. tap the name at the top seven times: a tugboat rides the progress bar
+const BOAT = '<svg viewBox="0 0 46 34" width="46" height="34"><path d="M3 21h40l-5 10H10z" fill="#e4e7ea"/><path d="M3 21h40l-1.2 2.6H4.4z" fill="#ffb224"/><path d="M14 11h15v10H14z" fill="#c7cdd2"/><path d="M17 14h4v4h-4zM23 14h4v4h-4z" fill="#23272b"/><path d="M12 8.5h19V11H12z" fill="#e4e7ea"/><path d="M24 2h4v6.5h-4z" fill="#ff7d76"/></svg>';
+let boatOn = false; try { boatOn = localStorage.getItem("pv_boat") === "1"; } catch (e) {}
+function boat(pct, show) {
+  let b = $("#boat");
+  if (!boatOn || !show) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement("div"); b.id = "boat"; b.innerHTML = BOAT; $("#wBar").parentNode.parentNode.appendChild(b); }
+  b.style.left = "clamp(24px, " + pct + "%, calc(100% - 22px))";
+}
+$("#pvName").onclick = () => eggTap("boat", 7, () => { boatOn = !boatOn; try { localStorage.setItem("pv_boat", boatOn ? "1" : "0"); } catch (e) {} toast(boatOn ? "The tugboat is on duty" : "The tugboat went home"); if (status) NOW.update(status); });
+// 4. tap the big percent three times
+function quip(p) {
+  const c = p.percent, L = p.layer || 0;
+  if (c === 42) return "42%. Don't panic.";
+  if (c === 0) return "The hardest part is layer one. No pressure.";
+  if (c === 100) return "Now wait for the plate to cool. You won't, but you should.";
+  if (c === 99) return "99%. Printers also slow down when they're being watched.";
+  const q = [`${L} layers down. Every one of them landed on the last one.`, "Supports: the part you print to throw away.", "Nozzle says hi. It's about " + Math.round(p.nozzle || 0) + "° and can't shake hands.",
+    "If you listen closely, that's the sound of PLA becoming a thing.", "Watching won't make it faster. It will make it better, though.", "Somewhere, a calibration cube is proud of you.", "Fun fact: this message used 0 g of filament."];
+  return q[Math.floor(Math.random() * q.length)];
+}
+$("#wPct").onclick = () => eggTap("pct", 3, () => status && toast(quip(status.printer)));
+let lastState = null;
+function eggs(p, has) {
+  boat(p.percent || 0, has);
+  if (p.state === "FINISH" && lastState && lastState !== "FINISH" && lastState !== "IDLE" && !document.hidden) {
+    const cs = ((p.ams || {}).trays || []).filter(t => !t.empty && t.color).map(t => t.color); confetti(cs.length ? cs : ["#ffb224", "#eef0f1", "#34d399"]);
+  }
+  lastState = p.state;
+}
+let typed = ""; addEventListener("keydown", e => { if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.key.length !== 1) return; typed = (typed + e.key.toLowerCase()).slice(-9); if (typed === "spaghetti") spaghetti(); });
+// 5. printer off? tap the message on the camera: Purge Line, steer the bead of filament over the crumbs
+const GAME = {on: false,
+  start() {
+    if (this.on) return; this.on = true;
+    const box = $("#offMsg"), W = 32, H = 18, c = document.createElement("canvas"); c.width = W * 20; c.height = H * 20;
+    c.style.cssText = "width:100%;height:100%;object-fit:contain;touch-action:none"; box.textContent = ""; box.style.padding = "0"; box.appendChild(c);
+    const g = c.getContext("2d"); let s = [[8, 9], [7, 9], [6, 9]], d = [1, 0], nd = d, f = [20, 9], n = 0, T, sx, sy, best = 0; try { best = +localStorage.getItem("pv_purge") || 0; } catch (e) {}
+    const put = () => { do f = [Math.random() * W | 0, Math.random() * H | 0]; while (s.some(q => q[0] === f[0] && q[1] === f[1])); };
+    const turn = (x, y) => { if (x !== -d[0] || y !== -d[1]) nd = [x, y]; };
+    const key = e => { const k = {ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0]}[e.key]; if (k) { turn(...k); e.preventDefault(); } if (e.key === "Escape") end(); };
+    const end = () => { clearInterval(T); removeEventListener("keydown", key); try { localStorage.setItem("pv_purge", Math.max(best, n)); } catch (e) {} toast(`Purge Line: ${n} crumb${n === 1 ? "" : "s"}. Best ${Math.max(best, n)}.`); this.on = false; box.style.padding = ""; box.textContent = "Printer offline"; };
+    c.onpointerdown = e => { sx = e.clientX; sy = e.clientY; e.stopPropagation(); };
+    c.onpointermove = e => { if (sx == null) return; const x = e.clientX - sx, y = e.clientY - sy; if (Math.max(Math.abs(x), Math.abs(y)) < 18) return; Math.abs(x) > Math.abs(y) ? turn(Math.sign(x), 0) : turn(0, Math.sign(y)); sx = e.clientX; sy = e.clientY; };
+    c.onpointerup = () => sx = null; c.onclick = e => e.stopPropagation(); addEventListener("keydown", key);
+    const draw = () => { g.fillStyle = "#17191c"; g.fillRect(0, 0, c.width, c.height); g.lineCap = g.lineJoin = "round"; g.lineWidth = 13; g.strokeStyle = "#ffb224"; g.beginPath(); s.forEach((q, i) => i ? g.lineTo(q[0] * 20 + 10, q[1] * 20 + 10) : g.moveTo(q[0] * 20 + 10, q[1] * 20 + 10)); g.stroke();
+      g.fillStyle = "#eef0f1"; g.beginPath(); g.arc(f[0] * 20 + 10, f[1] * 20 + 10, 6, 0, 7); g.fill(); g.fillStyle = "#a9b0b7"; g.font = "600 17px system-ui,sans-serif"; g.fillText(n + "   best " + Math.max(best, n), 12, 24); };
+    T = setInterval(() => { if (status && status.printer.connected) return end(); d = nd; const h = [s[0][0] + d[0], s[0][1] + d[1]];
+      if (h[0] < 0 || h[1] < 0 || h[0] >= W || h[1] >= H || s.some(q => q[0] === h[0] && q[1] === h[1])) return end();
+      s.unshift(h); if (h[0] === f[0] && h[1] === f[1]) { n++; put(); } else s.pop(); draw(); }, 110);
+    draw(); toast("Purge Line: swipe or use the arrow keys");
+  }};
+$("#offMsg").onclick = e => { if (tab === "printtab" || innerWidth >= 960) { e.stopPropagation(); GAME.start(); } };
+
 // ------------------------------------------------------------ start
 document.addEventListener("visibilitychange", () => { if (!document.hidden && unlocked) poll(); });
 (async () => {
@@ -2395,9 +2542,10 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && un
   btn.type = "button"; btn.title = "Video settings"; btn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'; btn.style.display = "grid"; btn.style.placeItems = "center";
   btn.style.cssText = "position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:5;width:38px;height:38px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:20px;cursor:pointer";
   if (getComputedStyle(BOX).position === "static") BOX.style.position = "relative";
-  BOX.appendChild(btn);
+  const row = BOX.querySelector(".cambtns");
+  if (row) { btn.style.cssText = ""; btn.className = "ib"; row.prepend(btn); } else BOX.appendChild(btn);
   const p = document.createElement("div");
-  p.style.cssText = "display:none;position:fixed;right:16px;top:70px;z-index:99;width:min(320px,calc(100vw - 32px));max-height:80vh;overflow:auto;background:#16181d;color:#eee;border:1px solid #333;border-radius:14px;padding:14px 16px;font:14px system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.5)";
+  p.style.cssText = "display:none;position:fixed;right:16px;top:70px;z-index:99;width:min(320px,calc(100vw - 32px));max-height:80vh;overflow:auto;background:var(--s2,#23272b);color:#eee;border-radius:14px;padding:14px 16px;font:14px system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.5)";
   const sl = (k,l,min,max,u) => `<label style="display:block;margin:8px 0">${l} <span id="vfx_${k}_v" style="float:right;opacity:.7"></span><input type="range" min="${min}" max="${max}" data-k="${k}" data-u="${u}" style="width:100%"></label>`;
   const ck = (k,l) => `<label style="display:inline-flex;gap:6px;align-items:center;margin:6px 12px 6px 0"><input type="checkbox" data-k="${k}">${l}</label>`;
   p.innerHTML = `<div style="display:flex;align-items:center;margin-bottom:6px"><b style="flex:1">Video settings</b><button type="button" id="vfx_x" style="background:none;border:0;color:#aaa;font-size:20px;cursor:pointer">×</button></div>

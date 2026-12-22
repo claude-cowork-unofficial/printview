@@ -17,15 +17,15 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
-/** Shared look: deep graphite, soft cards, amber accent. */
+/** Shared look: graphite, flat cards, amber for actions, and the real filament color for progress and spools. */
 final class Ui {
-    static final int BG = Color.parseColor("#0a0b0d");
-    static final int SURFACE = Color.parseColor("#15171a");
-    static final int SURFACE2 = Color.parseColor("#1f2226");
-    static final int LINE = Color.parseColor("#272a30");
-    static final int TEXT = Color.parseColor("#f3f1ec");
-    static final int MUTED = Color.parseColor("#8d929b");
-    static final int FAINT = Color.parseColor("#5a5f68");
+    static final int BG = Color.parseColor("#111315");
+    static final int SURFACE = Color.parseColor("#1a1d20");
+    static final int SURFACE2 = Color.parseColor("#262a2f");
+    static final int LINE = Color.parseColor("#343a40");
+    static final int TEXT = Color.parseColor("#eef0f1");
+    static final int MUTED = Color.parseColor("#a9b0b7");
+    static final int FAINT = Color.parseColor("#868e96");
     static final int ACCENT = Color.parseColor("#ffb224");
     static final int OK = Color.parseColor("#34d399");
     static final int DANGER = Color.parseColor("#ff5d55");
@@ -60,7 +60,7 @@ final class Ui {
     static LinearLayout card(Context c) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setBackground(box(c, SURFACE, 0, 20));
+        l.setBackground(box(c, SURFACE, 0, 16));
         int p = dp(c, 16);
         l.setPadding(p, p, p, p);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -89,8 +89,8 @@ final class Ui {
     }
 
     static TextView heading(Context c, String s) {
-        TextView t = text(c, s.toUpperCase(), 11.5f, MUTED, true);
-        t.setLetterSpacing(0.1f);
+        TextView t = text(c, s, 16.5f, TEXT, true);
+        t.setPadding(0, 0, 0, dp(c, 2));
         return t;
     }
 
@@ -101,10 +101,10 @@ final class Ui {
         b.setTextSize(16);
         b.setTypeface(MEDIUM);
         b.setTextColor(textColor);
-        b.setBackground(press(c, fill, stroke, 16));
+        b.setBackground(press(c, fill, 0, 12));
         b.setStateListAnimator(null);
-        b.setMinHeight(dp(c, 54));
-        b.setMinimumHeight(dp(c, 54));
+        b.setMinHeight(dp(c, 50));
+        b.setMinimumHeight(dp(c, 50));
         return b;
     }
 
@@ -137,6 +137,50 @@ final class Ui {
         p.setProgressTintList(ColorStateList.valueOf(color));
         p.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(c, 8)));
         return p;
+    }
+
+    /** The active filament's color, lightened if it is too dark to see; 0 if unknown. */
+    static int filament(org.json.JSONObject printer) {
+        org.json.JSONObject a = printer == null ? null : printer.optJSONObject("ams");
+        if (a == null) return 0;
+        org.json.JSONArray t = a.optJSONArray("trays");
+        for (int i = 0; t != null && i < t.length(); i++)
+            if (t.optJSONObject(i) != null && t.optJSONObject(i).optBoolean("active")) return visible(t.optJSONObject(i).optString("color"));
+        org.json.JSONObject e = a.optJSONObject("external");
+        return e != null && e.optBoolean("active") ? visible(e.optString("color")) : 0;
+    }
+
+    static int visible(String hex) {
+        int c;
+        try { c = Color.parseColor(hex) | 0xff000000; } catch (Exception e) { return 0; }
+        double lum = (0.2126 * Color.red(c) + 0.7152 * Color.green(c) + 0.0722 * Color.blue(c)) / 255;
+        if (lum >= 0.16) return c;
+        return Color.rgb((int) (Color.red(c) * .45 + 170 * .55), (int) (Color.green(c) * .45 + 178 * .55), (int) (Color.blue(c) * .45 + 186 * .55));
+    }
+
+    /** A spool seen from the side; the colored ring is as thick as what's left on it. */
+    static View reel(Context c, final String hex, final int left, final boolean empty, int sizeDp) {
+        View v = new View(c) {
+            @Override protected void onDraw(android.graphics.Canvas cv) {
+                android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                float x = getWidth() / 2f, r = Math.min(getWidth(), getHeight()) / 2f - 1;
+                if (empty) {
+                    p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(r * .09f); p.setColor(LINE);
+                    p.setPathEffect(new android.graphics.DashPathEffect(new float[]{r * .3f, r * .22f}, 0));
+                    cv.drawCircle(x, x, r * .92f, p);
+                    return;
+                }
+                int col;
+                try { col = Color.parseColor(hex) | 0xff000000; } catch (Exception e) { col = 0xff59616a; }
+                p.setColor(0xff7a828a); cv.drawCircle(x, x, r, p);
+                p.setColor(0xff3a4047); cv.drawCircle(x, x, r * .9f, p);
+                p.setColor(col); cv.drawCircle(x, x, r * (.34f + .52f * (left < 0 ? 100 : Math.max(4, Math.min(100, left))) / 100f), p);
+                p.setColor(0xff7a828a); cv.drawCircle(x, x, r * .3f, p);
+                p.setColor(SURFACE); cv.drawCircle(x, x, r * .22f, p);
+            }
+        };
+        v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, sizeDp), dp(c, sizeDp)));
+        return v;
     }
 
     static View space(Context c, int dpH) {

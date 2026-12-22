@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#ffb224</item>
+        <item name="android:colorControlActivated">#ffb224</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorPrimary">#1a1d20</item>
+    </style>
+    <style name="Dlg" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#ffb224</item>
+        <item name="android:colorBackgroundFloating">#23272b</item>
+        <item name="android:colorBackground">#23272b</item>
+    </style>
+    <color name="bg">#111315</color>
+</resources>
