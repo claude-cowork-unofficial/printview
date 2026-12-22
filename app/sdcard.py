@@ -405,6 +405,18 @@ class SDCard:
 
 
 # ------------------------------------------------------------------ 3MF
+ZMAX = 64 * 1024 * 1024
+
+
+def _zread(z, name):
+    """Read a small part of a 3MF. A file made to unpack to gigabytes is refused instead of filling the Pi's memory."""
+    with z.open(name) as f:
+        data = f.read(ZMAX + 1)
+    if len(data) > ZMAX:
+        raise ValueError("part of this file is too big")
+    return data
+
+
 def parse_3mf(local_path):
     """Plates of a sliced Bambu 3MF: thumbnails, filaments, objects, print time."""
     plates = []
@@ -412,7 +424,7 @@ def parse_3mf(local_path):
         names = set(z.namelist())
         root = None
         if "Metadata/slice_info.config" in names:
-            root = ET.fromstring(z.read("Metadata/slice_info.config"))
+            root = ET.fromstring(_zread(z, "Metadata/slice_info.config"))
         for p in (root.findall("plate") if root is not None else []):
             meta = {m.get("key"): m.get("value") for m in p.findall("metadata")}
             idx = int(meta.get("index", "1"))
@@ -522,7 +534,7 @@ def _png(z, name):
     from PIL import Image
     import io
     try:
-        return Image.open(io.BytesIO(z.read(name))).convert("RGBA")
+        return Image.open(io.BytesIO(_zread(z, name))).convert("RGBA")
     except Exception:  # noqa: BLE001
         return None
 
@@ -617,7 +629,7 @@ def plate_png(local_path, index):
             index = nums[0] if nums else 1
         for n in (f"Metadata/plate_{index}.png", f"Metadata/plate_no_light_{index}.png", f"Metadata/top_{index}.png"):
             if n in names:
-                return z.read(n)
+                return _zread(z, n)
     return None
 
 

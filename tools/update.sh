@@ -19,8 +19,32 @@ echo "== Rebuilding and restarting PrintView (a minute or two)"
 cd "$APP_DIR" && docker compose up -d --build 2>&1 | grep -v "^ *=>" || true
 echo "== Starting the Pi slicer"
 (cd "$HOME/pislice" && docker compose up -d 2>&1 && docker compose restart 2>&1) || true
-echo "== Restarting the web link"
-cd "$CAM_DIR" && docker compose restart 2>&1 || true
+echo "== Restarting the web link (locked down)"
+cd "$CAM_DIR"
+# The web link's container gets no powers it doesn't need: read-only system, no privileges, capped memory and
+# processes. Written as an override next to the Pi's own compose file, and undone if the link doesn't come up.
+OV=compose.override.yml; [ -f compose.yml ] || [ -f compose.yaml ] || OV=docker-compose.override.yml
+link_ok() {
+  for i in $(seq 1 20); do
+    [ "$(curl -s -o /dev/null -m 5 -w '%{http_code}' http://127.0.0.1:8090/robots.txt)" = 200 ] && return 0
+    sleep 2
+  done
+  return 1
+}
+NAME=$(docker compose config --services 2>/dev/null | head -1)
+[ -f "$OV" ] && ! grep -q "PrintView lockdown" "$OV" && NAME=""      # someone else's override: leave it alone
+if [ -n "$NAME" ]; then
+  printf '# PrintView lockdown (made by tools/update.sh)\nservices:\n  %s:\n    read_only: true\n    tmpfs: ["/tmp"]\n    cap_drop: [ALL]\n    cap_add: [DAC_OVERRIDE]\n    security_opt: ["no-new-privileges:true"]\n    pids_limit: 400\n    mem_limit: 768m\n' "$NAME" > "$OV"
+fi
+docker compose pull -q 2>&1 || true
+docker compose up -d --force-recreate 2>&1 || true
+if link_ok; then echo "== Web link is up"
+elif [ -n "$NAME" ]; then
+  echo "== The locked-down web link didn't start, going back to the plain one"; docker logs --tail 15 camview 2>&1 || true
+  rm -f "$OV"; docker compose up -d --force-recreate 2>&1 || true
+  link_ok && echo "== Web link is up (without the lockdown)" || echo "== PROBLEM: the web link is not answering"
+else echo "== PROBLEM: the web link is not answering"; fi
+docker logs --since 3m camview 2>&1 | grep "WEAK CODE" | sort -u || true
 echo "== Checking that the new code is really running"
 WANT=$(grep -o 'VERSION = "[^"]*"' "$APP_DIR/app/printer_fixes.py" | cut -d'"' -f2); OK=""
 for i in $(seq 1 30); do

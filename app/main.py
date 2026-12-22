@@ -680,7 +680,12 @@ async def api_tl_video(request):
 
 
 def _tl_file(app, tid, light=False, dl=False):
-    p = app["timelapse"].video_path(tid, web=light)
+    # One light copy is made at a time: opening many videos at once must not start many conversions on the Pi.
+    tl = app["timelapse"]
+    if light and getattr(tl, "_web_busy", None) and "/" not in tid and ".." not in tid \
+            and not os.path.exists(os.path.join(tl.root, tid, "timelapse_web.mp4")):
+        light = False
+    p = tl.video_path(tid, web=light)
     if not p:
         raise web.HTTPNotFound()
     job = (app["timelapse"]._meta(os.path.join(app["timelapse"].root, tid)).get("job") or tid)
@@ -1129,6 +1134,7 @@ def _sd_error(e):
 
 
 UPLOAD_MAX = 500 * 1024 * 1024
+MIN_FREE = 2 * 1024 ** 3          # uploads never take the last 2 GB of the Pi's disk
 
 
 async def api_upload(request):
@@ -1141,6 +1147,9 @@ async def api_upload(request):
     qdir = _upload_dir()
     tmp = os.path.join(qdir, f".incoming-{time.time_ns()}.part")
     size = 0
+    if shutil.disk_usage(qdir).free < UPLOAD_MAX + MIN_FREE or len(_upload_queue()) >= 20:
+        return web.json_response({"ok": False, "error": "The Pi is nearly full or still copying other files. Try again later"},
+                                 status=507)
     try:
         with open(tmp, "wb") as out:
             async for chunk in request.content.iter_chunked(65536):
@@ -1309,7 +1318,16 @@ async def api_files(request):
     return web.json_response(files)
 
 
+def _model_path(path):
+    """Only print files on the printer's card, never any other file on it."""
+    if not path.lower().endswith(sd.MODEL_EXT) or not _sd_path_ok(path, "/") or not path.isprintable() \
+            or os.path.dirname(path) not in sd.MODEL_DIRS or len(path) > 300:
+        raise ValueError("not a print file")
+    return path
+
+
 async def _plates(app, path):
+    _model_path(path)
     local = await _run(app["sd"].fetch, path)
     return local, await _run(sd.parse_3mf, local)
 
@@ -1332,7 +1350,7 @@ async def api_file_plate(request):
                 raise web.HTTPNotFound()
             png = await _run(request.app["sd"].thumb, path, size)
         else:
-            local = await _run(request.app["sd"].fetch, path)
+            local = await _run(request.app["sd"].fetch, _model_path(path))
             png = await _run(sd.plate_png, local, idx)
     except web.HTTPException:
         raise
@@ -1350,7 +1368,7 @@ async def api_file_gcode3d(request):
     """Toolpath of one sliced plate for the 3D viewer (see gcode3d.py for the format)."""
     path, idx = request.query.get("path", ""), int(request.query.get("plate", "1"))
     try:
-        local = await _run(request.app["sd"].fetch, path)
+        local = await _run(request.app["sd"].fetch, _model_path(path))
         async with _G3D_LOCK:          # one parse at a time, the Pi has better things to do
             data = await _run(gcode3d.build, local, idx, os.path.join(env("DATA_DIR", "/data"), "g3d"))
     except Exception as e:  # noqa: BLE001

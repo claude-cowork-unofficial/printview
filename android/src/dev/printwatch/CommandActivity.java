@@ -165,7 +165,7 @@ public class CommandActivity extends Base {
         go.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 final String n = code.getText().toString().trim();
-                if (!n.matches("[A-Za-z0-9]{4,32}")) { toast("Use 4 to 32 letters or numbers"); return; }
+                if (!n.matches("[A-Za-z0-9]{8,32}")) { toast("Use 8 to 32 letters or numbers"); return; }
                 confirm("Change the general code?", "New code: " + n + "\nEveryone using the old code will be logged out.", "Change",
                         new Runnable() {
                             public void run() {

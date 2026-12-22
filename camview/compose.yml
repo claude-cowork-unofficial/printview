@@ -4,6 +4,13 @@ services:
     container_name: camview
     restart: unless-stopped
     network_mode: host
+    read_only: true               # nothing in here can be changed except ./data
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]       # only so it can write ./data
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 400
+    mem_limit: 768m
     environment:
       ACCESS_CODE: "${ACCESS_CODE:?set ACCESS_CODE in camview/.env}"
       MASTER_CODE: "${MASTER_CODE:?set MASTER_CODE in camview/.env}"

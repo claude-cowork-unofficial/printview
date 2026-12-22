@@ -590,6 +590,10 @@ function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("s
 
 
 // file previews: the Pi may still be busy fetching a big file from the printer, so try again a few times
+document.addEventListener("error", e => {      // pictures that don't load (inline handlers are blocked for security)
+  const i = e.target; if (!i || i.tagName !== "IMG" || !i.dataset.err) return;
+  if (i.dataset.err === "retry") thumbRetry(i); else i.style.visibility = "hidden";
+}, true);
 function thumbRetry(img) {
   const n = +(img.dataset.tries || 0);
   if (n >= 4) { img.style.visibility = "hidden"; return; }
@@ -1449,7 +1453,7 @@ VIEWS.print = {
     const all = this.files || [], q = ($("#pQ").value || "").trim().toLowerCase(), so = $("#pSort").value;
     let files = all.filter(f => !q || f.title.toLowerCase().includes(q));
     files = files.slice().sort((a, b) => so === "old" ? b.order - a.order : so === "az" ? a.title.localeCompare(b.title) : so === "big" ? b.size - a.size : a.order - b.order);
-    $("#pList").innerHTML = files.length ? files.map((f, i) => `<div style="cursor:pointer" data-i="${i}"><img class="pthumb" loading="lazy" alt="" src="${BASE}/api/files/plate.png?plate=0&v=2&path=${encodeURIComponent(f.path)}" onerror="thumbRetry(this)"><div class="grow" style="min-width:0"><div class="two" style="font-weight:600" title="${esc(f.title)}">${esc(f.title)}</div>
+    $("#pList").innerHTML = files.length ? files.map((f, i) => `<div style="cursor:pointer" data-i="${i}"><img class="pthumb" loading="lazy" alt="" src="${BASE}/api/files/plate.png?plate=0&v=2&path=${encodeURIComponent(f.path)}" data-err="retry"><div class="grow" style="min-width:0"><div class="two" style="font-weight:600" title="${esc(f.title)}">${esc(f.title)}</div>
         <div class="fa sm">${esc(f.date || "")} · ${(f.size / 1e6).toFixed(1)} MB</div></div>
         <a class="btn sm icon ro-ok" data-dl="${i}" href="${BASE}/api/files/download?path=${encodeURIComponent(f.path)}" download title="Download" aria-label="Download">${IC.dl}</a><span class="fa" style="padding-left:6px">›</span></div>`).join("")
       : `<div class="mu">${all.length ? "No file matches \"" + esc(q) + "\"." : "No sliced files found. Upload one, or send one from Bambu Studio or OrcaSlicer."}</div>`;
@@ -1790,7 +1794,7 @@ VIEWS.timelapses = {
           : x.rendering ? `<div style="min-width:220px"><div class="row" style="gap:8px"><span class="sm grow" style="color:var(--ac)">Making video ${x.progress ? x.progress.pct.toFixed(0) + "%" : "..."}</span><span class="fa sm">${x.progress && x.progress.eta_s != null ? "~" + (x.progress.eta_s >= 3600 ? Math.floor(x.progress.eta_s / 3600) + "h " : "") + Math.round(x.progress.eta_s % 3600 / 60) + "m left" : ""}</span></div>
               <div class="bar" style="height:6px;margin-top:6px"><i style="width:${x.progress ? x.progress.pct : 0}%;background:var(--ac)"></i></div></div>` : x.queued ? '<span class="chip">Queued</span>'
           : `<button class="btn sm pri" data-mk="${esc(x.id)}">Make video</button>`;
-        return `<div style="flex-wrap:wrap"><img class="thumb" loading="lazy" src="${BASE}/api/timelapse/${encodeURIComponent(x.id)}/thumb.jpg" onerror="this.style.visibility='hidden'">
+        return `<div style="flex-wrap:wrap"><img class="thumb" loading="lazy" src="${BASE}/api/timelapse/${encodeURIComponent(x.id)}/thumb.jpg" data-err="hide">
           <div class="grow" style="min-width:0"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc((x.job || x.id).replace(/(\.gcode)?\.3mf$/i, ""))}</div>
           <div class="fa sm">${when} · ${x.frames ? x.frames + " layers" : "added video"}${x.mb ? " · " + x.mb + " MB" : ""}</div></div><div style="display:flex;flex-wrap:wrap;gap:6px;width:100%;padding-left:96px">${btn.replace(/ style="margin-right:6px"/g, "")}</div></div>`; }).join("")
         : '<div class="mu">None yet. The Pi records one frame per layer of every print.</div>';
@@ -1955,7 +1959,7 @@ VIEWS.queue = {
     try {
       const it = (await api("/api/queue")).items || [];
       $("#qList").innerHTML = it.length ? it.map((x, i) => `<div><span class="chip num">${i + 1}</span>
-        <img class="pthumb" style="width:40px;height:40px;margin:0" loading="lazy" alt="" src="${BASE}/api/files/plate.png?plate=${x.plate}&path=${encodeURIComponent(x.body.path)}" onerror="this.style.visibility='hidden'">
+        <img class="pthumb" style="width:40px;height:40px;margin:0" loading="lazy" alt="" src="${BASE}/api/files/plate.png?plate=${x.plate}&path=${encodeURIComponent(x.body.path)}" data-err="hide">
         <div class="grow" style="min-width:0"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.name.replace(/(\.gcode)?\.3mf$/i, ""))}</div>
         <div class="fa sm">Plate ${x.plate}${x.body.speed && x.body.speed != 2 ? " · " + ["", "Silent", "Standard", "Sport", "Ludicrous"][x.body.speed] : ""}</div></div>
         <span class="ro-hide" style="display:flex;gap:4px"><button class="btn sm icon" data-qm="${x.id}" data-d="-1" title="Move up" ${i ? "" : "disabled"}>↑</button><button class="btn sm icon" data-qm="${x.id}" data-d="1" title="Move down" ${i < it.length - 1 ? "" : "disabled"}>↓</button>
@@ -2244,7 +2248,7 @@ VIEWS.admin = {
     };
     $("#aCodeGo").onclick = () => {
       const c = $("#aCode").value.trim();
-      if (!/^[A-Za-z0-9]{4,32}$/.test(c)) return toast("Use 4 to 32 letters or numbers");
+      if (!/^[A-Za-z0-9]{8,32}$/.test(c)) return toast("Use 8 to 32 letters or numbers");
       confirmBox("Change the general code?", "New code: " + c + "\nEveryone using the old code will be logged out.", "Change", async () => {
         try { await api("/admin/code", {code: c}); $("#aCode").value = ""; toast("Code changed"); this.load(); } catch (e) { toast(e.message); }
       });

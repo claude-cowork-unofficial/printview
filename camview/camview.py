@@ -18,7 +18,7 @@ PISLICE = os.environ.get("PISLICE", "http://127.0.0.1:8099")
 PORT = int(os.environ.get("PORT", "8090"))
 MASTER = os.environ.get("MASTER_CODE", "").strip()
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = "/data"
+DATA = os.environ.get("CAMVIEW_DATA", "/data")
 os.makedirs(DATA, exist_ok=True)
 
 KEYF = os.path.join(DATA, "key")
@@ -78,7 +78,7 @@ def hide_serials(body):
                 m["sn_hidden"] = True
         return json.dumps(j).encode()
     except Exception:
-        return body
+        return b""                            # never fall back to the unfiltered text
 _IP = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b|\b(?:[0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{1,4}\b")
 _SN = re.compile(r'(\\?"(?:sn|serial|dev_id|mac|ip|addr)\\?"\s*:\s*)(\\?"[^"\\]*\\?"|\d+)', re.I)
 _SERIAL = re.compile(r"\b(?=[0-9A-Z]*\d)(?=[0-9A-Z]*[A-Z])[0-9A-Z]{14,16}\b")
@@ -174,7 +174,28 @@ try:
     _visitors = json.load(open(VISITF))
 except Exception:
     _visitors = {}
-_vsave = [0.0]
+_vdirty = threading.Event()
+MAX_BROWSERS_PER_IP = 20      # one address inventing browser names can't fill the list (every address is still kept)
+
+
+def _visit_saver():
+    """Writes the visitor list at most every 10 s, so a flood of page loads can't keep the disk busy."""
+    while True:
+        _vdirty.wait()
+        time.sleep(10)
+        _vdirty.clear()
+        with _vlock:
+            data = json.dumps(_visitors)
+        try:
+            tmp = VISITF + ".tmp"
+            with open(tmp, "w") as fh:
+                fh.write(data)
+            os.replace(tmp, VISITF)
+        except OSError:
+            pass
+
+
+threading.Thread(target=_visit_saver, daemon=True).start()
 
 # ---------------------------------------------------------------- rough location of visitor addresses (city, country)
 # Looked up once per address from ip-api.com (free, no key), cached in geo.json. Approximate: it's where the
@@ -200,7 +221,7 @@ def _private(ip):
 
 def geo_want(ip):
     with _geolock:
-        if isinstance(_geo.get(ip), dict) or ip in _geoq or _private(ip):
+        if isinstance(_geo.get(ip), dict) or ip in _geoq or _private(ip) or len(_geoq) >= 500:
             return
         _geoq.append(ip)
     _geoev.set()
@@ -251,6 +272,11 @@ def geo_place(ip):
     return g, None, None
 
 
+_per_ip = {}
+for _v in _visitors.values():
+    _per_ip[_v.get("ip")] = _per_ip.get(_v.get("ip"), 0) + 1
+
+
 def visit(ip, ua, kind, role=None):
     """kind: open (page load), watch (camera running), ok (right code), bad (wrong code)."""
     key = hashlib.sha256(f"{ip}|{ua}".encode()).hexdigest()[:16]
@@ -259,6 +285,12 @@ def visit(ip, ua, kind, role=None):
     with _vlock:
         v = _visitors.get(key)
         if not v:
+            n = _per_ip.get(ip, 0)
+            if n >= MAX_BROWSERS_PER_IP:
+                key = hashlib.sha256(f"{ip}|other".encode()).hexdigest()[:16]
+                ua, v = "many different browsers", _visitors.get(key)
+        if not v:
+            _per_ip[ip] = _per_ip.get(ip, 0) + 1
             v = _visitors[key] = {"ip": ip, "ua": ua[:300], "first": now, "last": now, "opens": 0,
                                   "watch_s": 0, "ok": 0, "bad": 0, "role": None}
         if kind == "watch":
@@ -271,12 +303,7 @@ def visit(ip, ua, kind, role=None):
         if role:
             v["role"] = role
         v["last"] = now
-        if now - _vsave[0] > 20 or kind != "watch":
-            _vsave[0] = now
-            tmp = VISITF + ".tmp"
-            with open(tmp, "w") as fh:
-                json.dump(_visitors, fh)
-            os.replace(tmp, VISITF)
+    _vdirty.set()
 
 
 def visitors_list():
@@ -285,7 +312,7 @@ def visitors_list():
         rows = [dict(v, id=k) for k, v in _visitors.items()]
     with _glock:
         for r in rows:
-            g = _guard.get(r["ip"])
+            g = _guard.get(ipkey(r["ip"]))
             r["locked_s"] = round(g["until"] - now) if g and g["until"] > now else 0
     for r in rows:
         r["device"] = device(r.get("ua"))
@@ -411,12 +438,55 @@ def exercise_cmd(b):
 # ---------------------------------------------------------------- guessing protection
 # Per address: 10 wrong codes -> locked 10 min. After that, every wrong code doubles the lock
 # (20 min, 40 min, 80 min ... up to 24 h). A correct code, or a day with no wrong codes, resets it.
-# Safety net: 30 wrong codes in an hour from all addresses together pauses every login for an hour.
+# Safety net: 30 wrong codes in an hour from all addresses together pauses logins for an hour, and twice as long
+# each time it happens again (up to 24 h), so guessing from many addresses gets nowhere. Addresses that have
+# logged in before are exempt from that pause, so an attacker can't lock the owner out.
+# Kept in guard.json, so a restart doesn't hand out fresh tries.
 FREE_TRIES, FIRST_LOCK, MAX_LOCK = 10, 600, 86400
 _glock = threading.Lock()
-_guard = {}          # ip -> {"fails": n, "strikes": k, "until": t, "last": t}
-_all_fails = []
-_locked_until = [0.0]
+GUARDF = os.path.join(DATA, "guard.json")
+try:
+    _gsaved = json.load(open(GUARDF))
+except Exception:
+    _gsaved = {}
+_guard = _gsaved.get("ips") or {}    # address (IPv6: its /64 network) -> {"fails": n, "strikes": k, "until": t, "last": t}
+_all_fails = _gsaved.get("all") or []
+_locked_until = [float(_gsaved.get("until") or 0)]
+_all_strikes = [int(_gsaved.get("strikes") or 0), float(_gsaved.get("struck") or 0)]
+_logging_in = set()
+
+
+def ipkey(ip):
+    """One home or attacker usually owns a whole IPv6 /64, so that counts as one address."""
+    import ipaddress
+    try:
+        a = ipaddress.ip_address(ip)
+        if a.version == 6:
+            if a.ipv4_mapped:
+                return str(a.ipv4_mapped)
+            return str(ipaddress.ip_network((a, 64), strict=False))
+        return str(a)
+    except ValueError:
+        return str(ip)[:64]
+
+
+def _save_guard():
+    now = time.time()
+    for k in [k for k, g in _guard.items() if now - g["last"] > 86400 and now >= g["until"]]:
+        del _guard[k]
+    try:
+        tmp = GUARDF + ".tmp"
+        with open(tmp, "w") as fh:
+            json.dump({"ips": _guard, "all": _all_fails, "until": _locked_until[0],
+                       "strikes": _all_strikes[0], "struck": _all_strikes[1]}, fh)
+        os.replace(tmp, GUARDF)
+    except OSError:
+        pass
+
+
+def _known(key):
+    with _vlock:
+        return any(v.get("ok") and ipkey(v.get("ip") or "") == key for v in _visitors.values())
 
 
 def _wait(sec):
@@ -426,8 +496,10 @@ def _wait(sec):
 
 def login_blocked(ip):
     now = time.time()
+    ip = ipkey(ip)
+    known = now < _locked_until[0] and _known(ip)
     with _glock:
-        if now < _locked_until[0]:
+        if now < _locked_until[0] and not known:
             return f"Too many wrong codes from everyone. Logins are paused for {_wait(_locked_until[0] - now)}."
         g = _guard.get(ip)
         if g and now - g["last"] > 86400 and now >= g["until"]:
@@ -440,10 +512,22 @@ def login_blocked(ip):
 def login_failed(ip):
     """Records a wrong code and returns the message to show."""
     now = time.time()
+    ip = ipkey(ip)
     with _glock:
+        try:
+            return _count_fail(ip, now)
+        finally:
+            _save_guard()
+
+
+def _count_fail(ip, now):
         _all_fails[:] = [t for t in _all_fails if now - t < 3600] + [now]
         if len(_all_fails) >= 30:
-            _locked_until[0] = now + 3600
+            if now - _all_strikes[1] > 3 * 86400:
+                _all_strikes[0] = 0
+            _all_strikes[:] = [_all_strikes[0] + 1, now]
+            _locked_until[0] = now + min(MAX_LOCK, 3600 * 2 ** (_all_strikes[0] - 1))
+            _all_fails.clear()
         g = _guard.setdefault(ip, {"fails": 0, "strikes": 0, "until": 0.0, "last": now})
         g["last"] = now
         if g["strikes"] == 0:
@@ -459,7 +543,85 @@ def login_failed(ip):
 
 def login_ok(ip):
     with _glock:
-        _guard.pop(ip, None)
+        if _guard.pop(ipkey(ip), None):
+            _save_guard()
+
+
+# ---------------------------------------------------------------- flood protection
+# Each address gets a budget of requests (refilled all the time) and a limited number at once, so one visitor
+# or script can't tie up the Pi. Logged-in browsers keep room of their own when strangers flood the link.
+RATE, BURST = 40.0, 600.0          # requests a second, and how many at once after a quiet spell
+PER_IP_OPEN, PER_IP_ACTIVE, STRANGERS = 100, 32, 190
+_fcond = threading.Condition()
+_flood = {}                        # address -> [budget, last time, open, active]
+_strangers = [0]
+
+
+def flood_enter(key, member):
+    """None if the request may go ahead, else the status to refuse it with. Pair every None with flood_leave."""
+    now = time.time()
+    with _fcond:
+        if len(_flood) > 5000:
+            for k in [k for k, f in _flood.items() if not f[2] and now - f[1] > 60]:
+                del _flood[k]
+        f = _flood.setdefault(key, [BURST, now, 0, 0])
+        f[0] = min(BURST, f[0] + (now - f[1]) * RATE)
+        f[1] = now
+        if f[0] < 1 or f[2] >= PER_IP_OPEN:
+            return 429
+        if not member and _strangers[0] >= STRANGERS:
+            return 503
+        f[0] -= 1
+        f[2] += 1
+        if not member:
+            _strangers[0] += 1
+        ok = _fcond.wait_for(lambda: f[3] < PER_IP_ACTIVE, timeout=15)
+        if not ok:
+            f[2] -= 1
+            if not member:
+                _strangers[0] -= 1
+            return 429
+        f[3] += 1
+    return None
+
+
+def flood_leave(key, member):
+    with _fcond:
+        f = _flood.get(key)
+        if f:
+            f[2] -= 1
+            f[3] -= 1
+        if not member:
+            _strangers[0] -= 1
+        _fcond.notify_all()
+
+
+# Lists that make the Pi ask the printer (or read the disk): strangers share one answer for a few seconds.
+SHARED = ("/api/pa", "/api/files", "/api/timelapses", "/api/timelapse", "/api/history", "/api/prints", "/api/stats")
+_shared, _shared_locks = {}, {k: threading.Lock() for k in SHARED}
+
+
+def shared_get(sub):
+    with _shared_locks[sub]:
+        c = _shared.get(sub)
+        if not c or time.time() - c[0] > 6:
+            try:
+                req = urllib.request.Request(APP + sub, headers={"X-PV-Web": "1"})
+                try:
+                    with urllib.request.urlopen(req, timeout=90) as r:
+                        code, body = r.status, r.read()
+                except urllib.error.HTTPError as e:
+                    code, body = e.code, e.read()
+                if sub == "/api/timelapse" and code == 200:      # home-network addresses and links aren't for strangers
+                    j = json.loads(body)
+                    j["lan"] = {}
+                    for it in j.get("items") or []:
+                        it.pop("lan_token", None)
+                    body = json.dumps(j).encode()
+            except Exception:
+                code, body = 502, b'{"ok": false, "error": "PrintWatch isn\'t answering"}'
+            c = _shared[sub] = (time.time(), code, body)
+        return c[1], c[2]
 
 
 # ---------------------------------------------------------------- camera (shared by every viewer)
@@ -537,6 +699,8 @@ SAFE_PATH = re.compile(r"/[A-Za-z0-9_./-]*")
 class H(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     timeout = 20                                 # drop connections that stall (slow-drip attacks)
+    server_version, sys_version = "PrintView", ""   # don't advertise software versions
+    _left = 0                                    # bytes of this request's body not read yet
 
     # ------------------------------------------------------------ helpers
     def ip(self):
@@ -580,23 +744,81 @@ class H(BaseHTTPRequestHandler):
     def json(self, code, obj, extra=None):
         self.send(code, json.dumps(obj), "application/json", extra)
 
+    def parse_request(self):
+        """Tailscale reuses one connection for many visitors. If a body is left unread (or its length is unclear),
+        its bytes would be taken for the NEXT request, i.e. someone else's. So the length must be plain, and a
+        connection with anything left over is closed, never reused."""
+        self._left = 0
+        if not super().parse_request():
+            return False
+        lens = self.headers.get_all("Content-Length") or []
+        if self.headers.get("Transfer-Encoding") is not None or len(lens) > 1 or \
+                (lens and not re.fullmatch(r"[0-9]{1,12}", lens[0].strip())):
+            self._left = 1                       # forces the connection closed
+            self.send(400, "bad request")
+            return False
+        self._left = int(lens[0]) if lens else 0
+        return True
+
+    def handle_expect_100(self):
+        self.wfile.write(b"HTTP/1.1 100 Continue\r\n\r\n")
+        return True
+
+    def handle_one_request(self):
+        super().handle_one_request()
+        if self._left > 0:                       # refused before the body was read: soak up a little so the answer
+            self.close_connection = True         # gets through, then hang up
+            try:
+                self.connection.settimeout(1)
+                end, n = time.time() + 2, min(self._left, 1 << 20)
+                while n > 0 and time.time() < end:
+                    c = self.rfile.read1(min(65536, n))
+                    if not c:
+                        break
+                    n -= len(c)
+            except OSError:
+                pass
+
+    def take(self, n):
+        """Read up to n bytes of this request's body, never past its end."""
+        d = self.rfile.read(min(n, self._left)) if self._left > 0 else b""
+        self._left = self._left - len(d) if d else self._left
+        return d
+
     def body(self):
+        """A small body (settings, codes). The whole thing must arrive within 15 s."""
+        n = self._left
+        if n <= 0 or n > 64_000:
+            return b""                           # too big: ignored, and the connection is closed
+        out, end = b"", time.time() + 15
         try:
-            n = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            n = 0
-        n = max(0, min(n, 64_000))              # never read an unbounded or negative-length body
-        return self.rfile.read(n) if n else b""
+            while len(out) < n:
+                left = end - time.time()
+                if left <= 0:
+                    return b""
+                self.connection.settimeout(max(0.1, left))
+                c = self.rfile.read1(n - len(out))
+                if not c:
+                    return b""
+                out += c
+                self._left -= len(c)
+        finally:
+            self.connection.settimeout(self.timeout)
+        return out
 
     def end_headers(self):
+        if self._left > 0:
+            self.send_header("Connection", "close")
+            self.close_connection = True
         # Browser protections on every response: only load things from this page, never in a frame.
         self.send_header("Content-Security-Policy", getattr(self, "csp", None) or
                          "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; "
-                         "script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; "
+                         "script-src 'none'; object-src 'none'; connect-src 'self'; frame-ancestors 'none'; "
                          "base-uri 'none'; form-action 'self'")
         self.csp = None
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Strict-Transport-Security", "max-age=31536000")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
         super().end_headers()
 
     # ------------------------------------------------------------ routing
@@ -607,6 +829,16 @@ class H(BaseHTTPRequestHandler):
         self.route("POST")
 
     def route(self, method):
+        key, member = ipkey(self.ip()), bool(session(self.cookie()))
+        code = flood_enter(key, member)
+        if code:
+            return self.send(code, "Too many requests. Wait a moment.", extra={"Retry-After": "5"})
+        try:
+            self.serve(method)
+        finally:
+            flood_leave(key, member)
+
+    def serve(self, method):
         path, _, query = self.path.partition("?")
         # Only plain paths. Encoded (%61), doubled (//), dot (/./, /../) or backslash paths could slip past
         # the block lists below and still reach the same place in PrintView, so they're refused outright.
@@ -630,6 +862,13 @@ class H(BaseHTTPRequestHandler):
         if method == "GET" and sub in ("/", ""):
             visit(self.ip(), self.headers.get("User-Agent") or "", "opens")
             html = open(PAGE_FILE, encoding="utf-8").read().replace("__BASE__", BASE)
+            # Only the page's own scripts run (each carries a one-time number); anything injected through a file
+            # name, filament name or note can't, even if it got onto the page.
+            nonce = secrets.token_urlsafe(16)
+            html = html.replace("<script>", f'<script nonce="{nonce}">')
+            self.csp = ("default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; "
+                        f"script-src 'nonce-{nonce}'; object-src 'none'; connect-src 'self'; frame-ancestors 'none'; "
+                        "base-uri 'none'; form-action 'self'")
             return self.send(200, html, "text/html; charset=utf-8")
         if method == "GET" and sub in SOURCES:
             visit(self.ip(), self.headers.get("User-Agent") or "", "watch")
@@ -675,6 +914,11 @@ class H(BaseHTTPRequestHandler):
             return self.public_streams(query)      # everyone may watch the data flow, minus addresses and serials
         if view_only and method == "GET" and sub in READ_ONLY:
             return self.read_only(sub, query)
+        if sub == "/api/stream":                       # never-ending status feed: the website doesn't use it
+            return self.send(404, "not found")
+        if view_only and method == "GET" and sub in SHARED and (not query or query == "refresh=1"):
+            code, body = shared_get(sub)
+            return self.send(code, body, "application/json")
         if view_only and method == "GET" and sub.startswith("/api/") and not sub.startswith(BLOCKED + PUBLIC_DENY):
             return self.proxy(method, sub + ("?" + query if query else ""))
         if s and s["role"] != "master" and method == "GET" and sub == "/api/status":
@@ -711,7 +955,7 @@ class H(BaseHTTPRequestHandler):
                 n = 0
             if not 0 < n <= 2_000_000:
                 return self.json(400, {"ok": False, "error": "picture too big"})
-            req = urllib.request.Request(APP + sub, data=self.rfile.read(n), method="POST")
+            req = urllib.request.Request(APP + sub, data=self.take(n), method="POST")
             req.add_header("Content-Type", "application/octet-stream")
             try:
                 with urllib.request.urlopen(req, timeout=60) as r:
@@ -831,11 +1075,26 @@ class H(BaseHTTPRequestHandler):
         msg = login_blocked(ip)
         if msg:
             return self.json(429, {"ok": False, "error": msg})
+        key = ipkey(ip)
+        with _glock:                              # one try at a time, so tries can't be fired off side by side
+            if key in _logging_in or len(_logging_in) >= 8:
+                return self.json(429, {"ok": False, "error": "One try at a time. Wait a second."})
+            _logging_in.add(key)
         try:
-            code = str(json.loads(self.body() or b"{}").get("code", "")).strip()
-        except ValueError:
+            return self._login(ip)
+        finally:
+            with _glock:
+                _logging_in.discard(key)
+
+    def _login(self, ip):
+        try:
+            code = str(json.loads(self.body() or b"{}").get("code", "")).strip()[:100]
+        except (ValueError, AttributeError):
             code = ""
         time.sleep(0.8)  # slow down guessing
+        msg = login_blocked(ip)
+        if msg:
+            return self.json(429, {"ok": False, "error": msg})
         role = None
         if master_code() and hmac.compare_digest(code.encode(), master_code().encode()):
             role = "master"
@@ -871,8 +1130,8 @@ class H(BaseHTTPRequestHandler):
             return self.json(200, {"ok": True, "frozen": _state["frozen"]})
         if method == "POST" and sub == "/admin/code":
             code = str(b.get("code", "")).strip()
-            if not (4 <= len(code) <= 32) or not code.isalnum():
-                return self.json(400, {"ok": False, "error": "Use 4 to 32 letters or numbers"})
+            if not (8 <= len(code) <= 32) or not (code.isascii() and code.isalnum()):
+                return self.json(400, {"ok": False, "error": "Use 8 to 32 letters or numbers"})
             if code == master_code():
                 return self.json(400, {"ok": False, "error": "Can't be the same as the master code"})
             _state["code"] = code
@@ -889,6 +1148,7 @@ class H(BaseHTTPRequestHandler):
         if method == "POST" and sub == "/admin/visitors/clear":
             with _vlock:
                 _visitors.clear()
+                _per_ip.clear()
                 with open(VISITF, "w") as fh:
                     json.dump(_visitors, fh)
             return self.json(200, {"ok": True})
@@ -921,8 +1181,8 @@ class H(BaseHTTPRequestHandler):
             return self.json(200, {"ok": True})
         if method == "POST" and sub == "/admin/master_code" and me is None:     # Pi admin app only
             code = str(b.get("code", "")).strip()
-            if not (4 <= len(code) <= 32) or not all(c.isalnum() or c in "_-" for c in code):
-                return self.json(400, {"ok": False, "error": "Use 4 to 32 letters, numbers, _ or -"})
+            if not (8 <= len(code) <= 32) or not all(c.isascii() and (c.isalnum() or c in "_-") for c in code):
+                return self.json(400, {"ok": False, "error": "Use 8 to 32 letters, numbers, _ or -"})
             if code == general_code():
                 return self.json(400, {"ok": False, "error": "Can't be the same as the general code"})
             _state["master"] = code
@@ -950,11 +1210,13 @@ class H(BaseHTTPRequestHandler):
             c.endheaders()
             left = n
             while left:
-                chunk = self.rfile.read(min(65536, left))
+                chunk = self.take(min(65536, left))
                 if not chunk:
                     break
                 c.send(chunk)
                 left -= len(chunk)
+            if left:                             # the sender hung up partway
+                return self.json(400, {"ok": False, "error": "The upload was cut off"})
             r = c.getresponse()
             return self.send(r.status, r.read().decode(errors="replace"), "application/json")
         except Exception:
@@ -968,6 +1230,7 @@ class H(BaseHTTPRequestHandler):
         if sub not in ("/start", "/status", "/result", "/step") or (sub in ("/start", "/step")) != (method == "POST"):
             return self.send(404, "not found")
         host, port = PISLICE.split("//", 1)[1].split(":")
+        started = False
         c = http.client.HTTPConnection(host, int(port), timeout=330 if sub == "/step" else 120)
         try:
             if method == "POST":
@@ -983,22 +1246,34 @@ class H(BaseHTTPRequestHandler):
                 c.endheaders()
                 left = n
                 while left:
-                    chunk = self.rfile.read(min(65536, left))
+                    chunk = self.take(min(65536, left))
                     if not chunk:
                         break
                     c.send(chunk)
                     left -= len(chunk)
+                if left:
+                    return self.json(400, {"ok": False, "error": "The upload was cut off"})
             else:
                 c.request("GET", sub + ("?" + query if query else ""))
             r = c.getresponse()
-            body = r.read()
+            size = r.getheader("Content-Length")
+            if size is None:
+                return self.send(r.status, r.read(1 << 20), r.getheader("Content-Type") or "application/json")
             self.send_response(r.status)
             self.send_header("Content-Type", r.getheader("Content-Type") or "application/json")
-            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Length", size)
             self.send_header("Cache-Control", "no-store")
+            started = True
             self.end_headers()
-            self.write_all(body)
+            while True:                          # passed on in pieces, so a huge result never sits in memory here
+                chunk = r.read(65536)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
         except Exception:
+            if started:                          # already answering: just hang up
+                self.close_connection = True
+                return
             return self.json(502, {"ok": False, "error": "The Pi's slicer isn't running. Run the Slice on Pi install on the Pi."})
         finally:
             c.close()
@@ -1070,6 +1345,7 @@ class H(BaseHTTPRequestHandler):
 
 
 class Owner(H):
+    # (local only, no flood limits)
     """Owner port: only on the Pi itself (127.0.0.1:8091). PrintWatch forwards the phone app's
     command center here, so the paired app has master powers without a code."""
 
@@ -1083,7 +1359,8 @@ class Owner(H):
 class Server(ThreadingHTTPServer):
     """At most MAX_CONN connections at once; extras are closed straight away instead of piling up."""
     daemon_threads = True
-    MAX_CONN = 64
+    MAX_CONN = 256
+    request_queue_size = 128
 
     def __init__(self, *a, **k):
         self._slots = threading.BoundedSemaphore(self.MAX_CONN)
@@ -1113,5 +1390,8 @@ if not general_code():
     print("WARNING: no ACCESS_CODE set", flush=True)
 if not MASTER:
     print("WARNING: no MASTER_CODE set, command center is off", flush=True)
+for _n, _c in (("general", general_code()), ("master", master_code())):
+    if _c and (len(_c) < 8 or _c.isdigit() and len(_c) < 10):
+        print(f"WEAK CODE: the {_n} code is short or only numbers", flush=True)
 print("link path: " + BASE, flush=True)
 Server(("127.0.0.1", PORT), H).serve_forever()

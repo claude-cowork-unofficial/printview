@@ -16,6 +16,8 @@ services:
     cpu_shares: 64
     pids_limit: 64
     oom_score_adj: 1000
+    cap_drop: [ALL]                       # no special powers, and it can never gain any
+    security_opt: ["no-new-privileges:true"]
     environment:
       PISLICE_PAGE: /app/second-slice.html
       PISLICE_PORT: "8099"

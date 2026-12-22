@@ -792,8 +792,8 @@ class Admin(Gtk.Window):
         sw, box = page()
         c = card("Web link codes")
         c.pack_start(lab("Changing a code logs out everyone who's using the old one.", "mu"), False, False, 0)
-        self.e_gen = Gtk.Entry(placeholder_text="New general code (4 to 32 letters or numbers)")
-        self.e_mas = Gtk.Entry(placeholder_text="New master code (4 to 32 letters, numbers, _ or -)")
+        self.e_gen = Gtk.Entry(placeholder_text="New general code (8 to 32 letters or numbers)")
+        self.e_mas = Gtk.Entry(placeholder_text="New master code (8 to 32 letters, numbers, _ or -)")
         c.pack_start(row(lab("General code   "), self.e_gen, btn("Change", lambda: self.set_code("/admin/code", self.e_gen, "General code changed"), "pri"), expand_first=False), False, False, 0)
         c.pack_start(row(lab("Master code     "), self.e_mas, btn("Change", lambda: self.set_code("/admin/master_code", self.e_mas, "Master code changed"), "pri")), False, False, 0)
         self.e_gen.set_width_chars(36)
@@ -889,24 +889,7 @@ class Admin(Gtk.Window):
 
 UPDATE_SH = r'''
 set -e
-APP_DIR="$1"; CAM_DIR="$2"
-echo "== Downloading the latest PrintView"
-T=$(mktemp -d); cd "$T"
-curl -fsSL https://github.com/wvfouram/printview/archive/refs/heads/main.tar.gz | tar xz
-S="$T/printview-main"
-echo "== Copying files"
-for f in "$S"/app/*.py; do b=$(basename "$f"); [ "$b" = printer.py ] && continue; cp "$f" "$APP_DIR/app/$b"; done
-cp -r "$S"/app/static "$APP_DIR/app/" 2>/dev/null || true
-cp "$S"/camview/camview.py "$S"/camview/page.html "$CAM_DIR/"
-mkdir -p "$HOME/pvadmin" && cp "$S"/pvadmin/*.py "$HOME/pvadmin/"
-grep -q 'c 81:' "$APP_DIR/docker-compose.yml" || sed -i 's|      - "c 188:\* rmw".*|&\n      - "c 81:* rmw"              # video* (USB webcam)|' "$APP_DIR/docker-compose.yml"
-grep -q 'c 116:' "$APP_DIR/docker-compose.yml" || sed -i 's|      - "c 81:\* rmw".*|&\n      - "c 116:* rmw"             # sound devices (USB webcam mic)|' "$APP_DIR/docker-compose.yml"
-rm -rf "$T"
-echo "== Rebuilding and restarting PrintView (a minute or two)"
-cd "$APP_DIR" && docker compose up -d --build 2>&1 | grep -v "^ *=>" || true
-echo "== Restarting the web link"
-cd "$CAM_DIR" && docker compose restart 2>&1 || true
-echo "== ALL DONE (reopen PrintView Admin to load its newest version)"
+curl -fsSL https://raw.githubusercontent.com/claude-cowork-unofficial/printview/main/tools/update.sh | bash -s -- "$1" "$2"
 '''
 
 

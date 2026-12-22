@@ -23,7 +23,7 @@ from . import printer as _p
 
 log = logging.getLogger("printer")
 START_GAP_S = 20                # the printer takes a few seconds to report that it left idle
-VERSION = "2026-12-21"        # update.sh looks for this in the log to prove the new code is running
+VERSION = "2026-12-22"        # update.sh looks for this in the log to prove the new code is running
 
 
 def slot_ids(slot):
@@ -191,6 +191,8 @@ def _ams_setting(self, slot, tray_type, color, tmin, tmax, info_idx=""):
     color = (color or "").lstrip("#").upper()
     if not re.fullmatch(r"[0-9A-F]{6}", color):
         raise ValueError("color must be RRGGBB")
+    if not re.fullmatch(r"[A-Za-z0-9 +._/-]{1,16}", str(tray_type)[:16]) or not re.fullmatch(r"[A-Za-z0-9]{0,16}", str(info_idx or "")):
+        raise ValueError("unknown filament type")
     tmin, tmax = int(tmin), int(tmax)
     if not (150 <= tmin <= tmax <= 300):
         raise ValueError("nozzle temps must be 150-300 and min <= max")

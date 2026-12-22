@@ -62,7 +62,7 @@ Everything below is typed into that terminal. Paste a line, press **Enter**, and
 
 ```bash
 sudo apt update && sudo apt install -y git
-git clone https://github.com/wvfouram/printview.git ~/printview
+git clone https://github.com/claude-cowork-unofficial/printview.git ~/printview
 cd ~/printview && chmod +x install.sh && ./install.sh
 ```
 
