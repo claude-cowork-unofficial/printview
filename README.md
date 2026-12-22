@@ -99,7 +99,7 @@ Anyone with that link can **watch**. Controlling the printer needs your general 
 
 ### Step 6 (optional): The Android app
 
-1. On your phone, open the **[Releases](../../releases)** page and download **PrintView.apk**.
+1. On your phone, download **[PrintView.apk](https://github.com/claude-cowork-unofficial/printview/raw/main/PrintView.apk)**.
 2. Open it and allow installing from your browser if Android asks.
 3. Open the app while the phone is on your **home Wi-Fi**. It finds your Pi and pairs with it by itself, and then also works away from home.
 4. If it finds nothing, tap the **gear icon**, type the address from Step 4 (like `192.168.1.60:8080`), and tap **Save**.

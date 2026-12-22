@@ -3,6 +3,8 @@ data/
 __pycache__/
 android/build/
 *.apk
+# only the public build (PUBLIC=1 android/build.sh), never one with a pairing code in it
+!/PrintView.apk
 *.idsig
 *.keystore
 windows/*.exe

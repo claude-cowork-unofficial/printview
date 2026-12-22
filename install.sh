@@ -159,7 +159,9 @@ if [[ -d "$HOME/pvadmin" ]]; then cp pvadmin/*.py "$HOME/pvadmin/" && ok "PrintV
 
 say "All done."
 PI_IP=$(hostname -I | awk '{print $1}')
-echo "    Android app: install PrintView.apk from the Releases page on GitHub, open it,"
+echo "    Android app: on your phone, download and install"
+echo "      https://github.com/claude-cowork-unofficial/printview/raw/main/PrintView.apk"
+echo "    then open it,"
 echo "    and it finds your Pi by itself. Do this on your home Wi-Fi so the phone pairs."
 echo "    Logs:     cd $HERE && docker compose logs -f"
 echo "    Restart:  cd $HERE && docker compose restart"
