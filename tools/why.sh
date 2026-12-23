@@ -1,6 +1,7 @@
 #!/bin/bash
 # Why did the bed or PrintView stop? Only reads logs, changes nothing. Shows the last 12 hours.
 APP="$HOME/printwatch"; [ -d "$APP/data" ] || APP="$HOME/printview"
+echo "WHY v3"
 echo "NOW            $(date '+%b %d %H:%M:%S')"
 echo "PI STARTED     $(date -d "$(uptime -s)" '+%b %d %H:%M:%S')"
 for c in printwatch camview; do
@@ -18,6 +19,23 @@ if $J -n 1 >/dev/null 2>&1 && [ -n "$($J -n 1 -q 2>/dev/null)" ]; then
   echo "Last lines:"
   $J -n 4 2>/dev/null | cut -c1-120
 else echo "The Pi doesn't keep the log of its last run"; fi
+echo "--- Memory and freeze protection now"
+free -m | awk '/Mem:/{print "Memory: "$2" MB, "$7" MB free"} /Swap:/{print "Swap: "$2" MB, "$3" MB used"}'
+echo "Auto restart when frozen: $(systemctl show -p RuntimeWatchdogUSec --value 2>/dev/null) (0 = off)"
+echo "--- Last thing each program logged before the Pi went down"
+B=$(date -d "$(uptime -s)" +%s)
+for c in printwatch camview pislice; do
+  docker logs -t --since $((B - 21600)) "$c" 2>&1 | grep -v '"GET \|"HEAD ' | python3 -c '
+import sys, re, time, calendar
+boot, name, rows = float(sys.argv[1]), sys.argv[2], []
+for l in sys.stdin:
+    m = re.match(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)\S* (.*)", l)
+    if m:
+        t = calendar.timegm(time.strptime(m[1], "%Y-%m-%dT%H:%M:%S"))
+        if t < boot - 60: rows.append((t, re.sub(r"\d+\.\d+\.\d+\.\d+", "(ip)", m[2])))
+for t, x in rows[-3:]: print(name, time.strftime("%H:%M:%S", time.localtime(t)), x[:95])
+' "$B" "$c"
+done
 echo "--- Bed relay"
 python3 - "$APP/data" <<'P'
 import glob, os, sys, time
