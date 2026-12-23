@@ -63,9 +63,13 @@ def main():
     libc = ctypes.CDLL(None, use_errno=True)
     if libc.mlockall(3) != 0:
         print("could not lock memory", flush=True)
+    buf = mmap.mmap(-1, BLOCK)
+    for _ in range(3):              # must work here first: a check that never works would restart the Pi for nothing
+        if os.preadv(fd, [buf], random.randrange(size // BLOCK) * BLOCK) != BLOCK:
+            raise SystemExit("the check doesn't work on this drive, not watching")
     good[0] = time.monotonic()
     print(f"watching {dev}: a check every {CHECK_S} s, restart after {LIMIT_S} s without an answer", flush=True)
-    threading.Thread(target=reader, args=(fd, size, mmap.mmap(-1, BLOCK), CHECK_S), daemon=True).start()
+    threading.Thread(target=reader, args=(fd, size, buf, CHECK_S), daemon=True).start()
     watch(LIMIT_S, restart)
 
 
