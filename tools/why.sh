@@ -7,8 +7,17 @@ for c in printwatch camview; do
   s=$(docker inspect -f '{{.State.StartedAt}}' $c 2>/dev/null) && echo "$(printf '%-14s' "$c") started $(date -d "$s" '+%b %d %H:%M:%S'), crashed and restarted $(docker inspect -f '{{.RestartCount}}' $c) times"
 done
 echo "POWER          $(vcgencmd get_throttled 2>/dev/null || echo unknown) (0x0 is good)"
-echo "--- Pi: power, USB and memory trouble"
-journalctl -k --since "12 hours ago" -o short --no-pager 2>/dev/null | grep -iE "under-?voltage|usb [0-9.-]+: USB disconnect|out of memory|ttyACM" | tail -8 | cut -c1-110
+echo "--- How the Pi's last run ended"
+J="journalctl --no-pager -o short -b -1"
+if $J -n 1 >/dev/null 2>&1 && [ -n "$($J -n 1 -q 2>/dev/null)" ]; then
+  if $J -n 400 2>/dev/null | grep -qiE "systemd-shutdown|Reached target.*(power.?off|reboot|shutdown)|System is (powering down|rebooting)|Power key pressed"; then
+    echo "It was shut down normally (button, menu or command)"
+  else echo "It stopped suddenly, with no shutdown (power lost, or frozen)"; fi
+  echo "Trouble logged before that:"
+  $J -k 2>/dev/null | grep -iE "under-?voltage|USB disconnect|reset .*speed|I/O error|out of memory|oom-kill|hung task|blocked for more|thermal|EXT4-fs error|panic" | tail -6 | cut -c1-120
+  echo "Last lines:"
+  $J -n 4 2>/dev/null | cut -c1-120
+else echo "The Pi doesn't keep the log of its last run"; fi
 echo "--- Bed relay"
 python3 - "$APP/data" <<'P'
 import glob, os, sys, time
@@ -20,6 +29,7 @@ for f in files:
     part = []
     try:
         for l in open(f, errors="replace"):
+            l = l.replace("\0", "")          # a sudden power loss leaves empty bytes behind
             try:
                 part.append((datetime.strptime(l[:19], "%Y-%m-%d %H:%M:%S").timestamp(), l[24:].strip()))
             except ValueError:
