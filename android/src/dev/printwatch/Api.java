@@ -52,8 +52,9 @@ final class Api {
         return prefs(c).getString("server", DEFAULT);
     }
 
-    /** Asks every address on this phone's home network whether it is a PrintView Pi. Takes a few seconds; null if none. */
-    static String discover() {
+    /** Asks every address on this phone's home network whether it is a PrintView Pi. Takes a few seconds; null if none.
+     *  With a fingerprint, only that exact Pi counts (used when the search starts by itself). */
+    static String discover(final String fp) {
         final java.util.Set<String> nets = new java.util.LinkedHashSet<>();
         try {
             for (java.net.NetworkInterface n : java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
@@ -67,7 +68,7 @@ final class Api {
         java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newFixedThreadPool(48);
         for (final String net : nets) for (int i = 1; i < 255; i++) {
             final String base = "http://" + net + i + ":8080";
-            ex.execute(new Runnable() { public void run() { if (hit.get() == null && isPi(base)) hit.compareAndSet(null, base); } });
+            ex.execute(new Runnable() { public void run() { if (hit.get() == null && isPi(base, fp)) hit.compareAndSet(null, base); } });
         }
         ex.shutdown();
         try { ex.awaitTermination(20, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) { }
@@ -75,7 +76,7 @@ final class Api {
         return hit.get();
     }
 
-    static boolean isPi(String base) {
+    static boolean isPi(String base, String fp) {
         HttpURLConnection h = null;
         try {
             h = (HttpURLConnection) new URL(base + "/api/ping").openConnection();
@@ -84,7 +85,17 @@ final class Api {
             if (h.getResponseCode() != 200) return false;
             byte[] b = new byte[200];
             int n = h.getInputStream().read(b);
-            return n > 0 && new JSONObject(new String(b, 0, n, UTF8)).has("remote");
+            if (n <= 0 || !new JSONObject(new String(b, 0, n, UTF8)).has("remote")) return false;
+            if (fp == null) return true;
+            h.disconnect();
+            h = (HttpURLConnection) new URL(base + "/api/remote").openConnection();
+            h.setConnectTimeout(2000);
+            h.setReadTimeout(4000);
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            InputStream in = h.getInputStream();
+            b = new byte[4096];
+            while (o.size() < 65536 && (n = in.read(b)) > 0) o.write(b, 0, n);
+            return fp.equalsIgnoreCase(new JSONObject(new String(o.toByteArray(), UTF8)).optString("fingerprint"));
         } catch (Exception e) { return false; }
         finally { if (h != null) h.disconnect(); }
     }

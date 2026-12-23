@@ -708,7 +708,7 @@ public class MainActivity extends Activity {
                 ui.post(new Runnable() {
                     public void run() {
                         if (fs != null) {
-                            failures = 0;
+                            failures = 0; looked = false;
                             render(fs);
                             if (serverLine != null) serverLine.setText(Api.modeLabel(MainActivity.this));
                         } else offline(fe);
@@ -872,6 +872,8 @@ public class MainActivity extends Activity {
 
     private void offline(String err) {
         failures++;
+        // the Pi may have a new address (new router or internet provider): look for it once by itself
+        if (!looked && !finding && Api.paired(this)) { looked = true; findPi(Api.prefs(this).getString("fp", null)); }
         if (failures < 2) return;
         if (dots != null) {
             dots.setText("●  Offline");
@@ -880,7 +882,7 @@ public class MainActivity extends Activity {
         if (banner != null) {
             banner.setVisibility(View.VISIBLE);
             banner.setText(Api.paired(this)
-                    ? "Can't reach your Pi, at home or remotely. Check it's powered on and online. (" + err + ")"
+                    ? (finding ? "Looking for your Pi on this Wi-Fi..." : "Your Pi isn't answering, at home or over the internet. Check that it has power and is on this network, then tap here to look for it.")
                     : (finding ? "Looking for your Pi on this Wi-Fi..." : Api.lan(this).isEmpty() ? "No Pi set up yet. Join your home Wi-Fi and tap here to find it, or tap the gear and type its address."
                     : "Can't reach your Pi at " + Api.lan(this).replace("http://", "") + ". Tap here to look for it on this Wi-Fi."));
         }
@@ -1235,19 +1237,22 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private boolean finding;
+    private boolean finding, looked;
 
     /** Looks for the Pi on this Wi-Fi, so nobody has to type an address. */
-    private void findPi() {
+    private void findPi() { findPi(null); }
+
+    private void findPi(final String fp) {
         if (finding) return;
         finding = true;
-        toast("Looking for your Pi on this Wi-Fi...");
+        if (fp == null) toast("Looking for your Pi on this Wi-Fi...");
         new Thread(new Runnable() { public void run() {
-            final String hit = Api.discover();
+            final String hit = Api.discover(fp);
             ui.post(new Runnable() { public void run() {
                 finding = false;
                 if (isFinishing()) return;
-                if (hit == null) { toast("No Pi found. Check that this phone is on the same Wi-Fi, then type the address with the gear."); return; }
+                if (hit == null) { if (fp == null) toast("No Pi found. Check that this phone is on the same Wi-Fi, then type the address with the gear."); return; }
+                if (fp != null && hit.equals(Api.lan(MainActivity.this))) return;
                 Api.setBase(MainActivity.this, hit);
                 toast("Found your Pi at " + hit.replace("http://", ""));
                 etag = null; failures = 0;
