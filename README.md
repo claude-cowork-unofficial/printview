@@ -157,6 +157,14 @@ Only when nothing is printing, because PrintView restarts:
 
 It keeps your settings, codes, recordings and videos.
 
+**Or let it update itself.** This checks GitHub every minute, waits until nothing is printing, and puts the old version back if a new one doesn't start:
+
+```bash
+~/printview/tools/autoupdate-install.sh
+```
+
+Turn it off with `sudo systemctl disable --now printview-update`.
+
 ## If something doesn't work
 
 | What you see | What to do |

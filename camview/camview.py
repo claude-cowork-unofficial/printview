@@ -366,7 +366,18 @@ def _printer_problem():
     return None
 
 
+EX_FLAG = os.path.join(DATA, "exercising")          # tools/autoupdate.sh waits while this exists
+try:
+    os.unlink(EX_FLAG)                                  # left over from a restart
+except OSError:
+    pass
+
+
 def _exercise():
+    try:
+        open(EX_FLAG, "w").close()
+    except OSError:
+        pass
     speed = _ex["speed"]
     f = int(speed * 60)
     pair_s = 2 * (EX_X1 - EX_X0) / speed + 0.5    # two strokes plus a little for speeding up / slowing down
@@ -393,6 +404,10 @@ def _exercise():
         try:
             _gcode("M400\nM18 X Y")              # finish the last strokes, then X/Y motors off (Z keeps holding the bed)
         except Exception:
+            pass
+        try:
+            os.unlink(EX_FLAG)
+        except OSError:
             pass
         with _exlock:
             _ex.update(running=False, stopped=time.time(), reason=reason)

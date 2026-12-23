@@ -168,7 +168,8 @@ def build_app():
     app.router.add_post("/api/pair", api_pair)
     app.router.add_get("/api/remote", api_remote)
     app.router.add_post("/api/remote/forget", api_remote_forget)
-    app.router.add_get("/api/ping", lambda r: web.json_response({"ok": True, "remote": bool(r.get("remote"))}))
+    app.router.add_get("/api/ping", lambda r: web.json_response({"ok": True, "remote": bool(r.get("remote")), "version": printer_fixes.VERSION}))
+    app.router.add_get("/api/idle", api_idle)
     app.router.add_get("/api/files", api_files)
     app.router.add_post("/api/upload", api_upload)
     app.router.add_get("/api/uploads", api_uploads)
@@ -256,7 +257,7 @@ def load_secret(data_dir):
 
 
 # ------------------------------------------------------------------ auth (optional PIN)
-OPEN_PATHS = ("/login", "/api/login", "/manifest.webmanifest", "/sw.js", "/static/", "/lan/")
+OPEN_PATHS = ("/login", "/api/login", "/manifest.webmanifest", "/sw.js", "/static/", "/lan/", "/api/idle")
 
 
 def auth_token(app):
@@ -696,6 +697,38 @@ def _tl_file(app, tid, light=False, dl=False):
     disp = ("attachment" if dl else "inline") + \
         f'; filename="{name.encode("ascii", "replace").decode().replace("?", "_")}"; filename*=UTF-8\'\'{quote(name)}'
     return web.FileResponse(p, headers={"Content-Type": "video/mp4", "Content-Disposition": disp})   # Range works
+
+
+STARTED = time.time()
+
+
+def not_idle(app):
+    """Why PrintView must not be restarted right now (a restart cuts the bed relay for a while), or None."""
+    p = app["printer"].status()
+    if p.get("busy"):                       # also when it can't be reached: it may well be printing on
+        return "a print is running"
+    if p.get("state") not in ("IDLE", "FINISH", "FAILED"):
+        if not p.get("connected") and time.time() - STARTED > 900:
+            return None                     # never seen since the start: switched off
+        return "the printer's state isn't known yet"
+    if not p.get("connected"):
+        return None                         # it said it was done, then it was switched off
+    if (p.get("bed_target") or 0) > 0 or (p.get("nozzle_target") or 0) > 0:
+        return "the printer is heating"
+    nxt = app["schedule"].next_up()
+    if nxt and nxt["at"] - time.time() < 900:
+        return "a scheduled print starts soon"
+    if (app.get("upload_state") or {}).get("current") or _upload_queue():
+        return "a file is on its way to the printer"
+    if _export["state"] == "running" or getattr(app["timelapse"], "rendering", None):
+        return "a video is being made"
+    return None
+
+
+async def api_idle(request):
+    """For tools/autoupdate.sh."""
+    why = not_idle(request.app)
+    return web.json_response({"idle": why is None, "why": why})
 
 
 async def api_status(request):

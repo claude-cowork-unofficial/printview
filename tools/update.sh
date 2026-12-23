@@ -64,8 +64,9 @@ else echo "== PROBLEM: the web link is not answering"; fi
 docker logs --since 3m camview 2>&1 | grep "WEAK CODE" | sort -u || true
 echo "== Checking that the new code is really running"
 WANT=$(grep -o 'VERSION = "[^"]*"' "$APP_DIR/app/printer_fixes.py" | cut -d'"' -f2); OK=""
+PORT=$(sed -n 's/^PORT=//p' "$APP_DIR/.env" | tail -1 | tr -d "\"'\r "); PORT="${PORT:-8080}"
 for i in $(seq 1 30); do
-  if docker logs --since 10m printwatch 2>&1 | grep -q "printer command fixes applied ($WANT)"; then OK=1; break; fi
+  if curl -fs -m 4 "http://127.0.0.1:$PORT/api/ping" | grep -q "\"version\": *\"$WANT\""; then OK=1; break; fi
   sleep 2
 done
 if [ -n "$OK" ]; then echo "== ALL DONE: version $WANT is running"; else echo "== PROBLEM: the new version is NOT running. Send Claude a picture of this:"; docker logs --tail 25 printwatch 2>&1; fi
