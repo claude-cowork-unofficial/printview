@@ -4,15 +4,21 @@ Model: Obico (The Spaghetti Detective) ONNX weights, run on the Pi CPU.
 Scoring: a port of Obico's own algorithm (EWM of per-frame confidence sum vs
 rolling baselines) with Obico's tuned hyperparameters, evaluated every 10 s.
 """
+import gc
+import hashlib
 import io
 import json
 import logging
 import os
+import subprocess
+import sys
 import threading
 import time
 
 import numpy as np
 from PIL import Image, ImageDraw
+
+from . import mem
 
 log = logging.getLogger("detector")
 
@@ -37,73 +43,122 @@ SENSITIVITY = {"low": 0.8, "medium": 1.0, "high": 1.2}
 
 # --------------------------------------------------------------------------- model
 class FailureModel:
-    """Obico network. One forward pass gives failure boxes AND a feature vector."""
+    """Obico network. One forward pass gives failure boxes AND a feature vector.
 
-    def __init__(self, path: str, threads: int = 3):
-        import onnx
-        import onnxruntime as ort
-        self.ort = ort
-        self.opts = ort.SessionOptions()
-        self.opts.intra_op_num_threads = threads   # leave a core free for the web app
-        model = onnx.load(path)
-        dims = model.graph.input[0].type.tensor_type.shape.dim
-        self.in_h, self.in_w = int(dims[2].dim_value or 416), int(dims[3].dim_value or 416)
-        self.input_name = model.graph.input[0].name
-        self.det_outputs = [o.name for o in model.graph.output][:2]
-        self.feat_outputs = []
+    Memory: the network is prepared once (its own short process, see prepare()) and kept as a file in the data folder.
+    From there it is mapped, not copied, into memory, so the Pi can drop those pages whenever it needs the room.
+    It is only open while it's used: rest() closes it after a minute and a half without a picture, detect() opens it
+    again in a fraction of a second. Boxes, scores and features are the same as with the original file.
+    """
+    FORMAT = 1
+    REST_S = 90
+
+    def __init__(self, path: str, cache_dir: str, threads: int = 3):
+        self.path, self.cache_dir, self.threads = path, cache_dir, threads
+        self.in_h = self.in_w = 416
+        self.input_name, self.feature_dim, self.file = None, None, None
+        self.error = None
+        self.ready = threading.Event()
+        self.last_used = 0.0
+        self._session = None
+        self._lock = threading.Lock()
+
+    @property
+    def loaded(self):
+        return self._session is not None
+
+    # ---- once per model, onnxruntime version and kind of processor
+    def _key(self):
+        from importlib.metadata import version
+        st = os.stat(self.path)
         try:
-            self.feat_outputs = self._pick_feature_tensors(model)
-        except Exception:  # noqa: BLE001
-            log.exception("feature discovery failed - custom training disabled")
-        del model.graph.output[:]
-        model.graph.output.extend(self._vi(n) for n in self.det_outputs + self.feat_outputs)
-        self.session = ort.InferenceSession(model.SerializeToString(), self.opts,
-                                            providers=["CPUExecutionProvider"])
-        self.feature_dim = None
-        if self.feat_outputs:
-            _, f = self.detect(Image.new("RGB", (self.in_w, self.in_h)))
-            self.feature_dim = int(f.shape[0])
-            log.info("feature tensors %s -> %d dims", self.feat_outputs, self.feature_dim)
+            with open("/proc/cpuinfo") as f:
+                cpu = sorted({l.split(":", 1)[1].strip() for l in f if l.lower().startswith(("features", "flags", "model name", "cpu part"))})
+        except OSError:
+            cpu = []
+        return hashlib.sha256(repr((self.FORMAT, st.st_size, version("onnxruntime"), cpu)).encode()).hexdigest()[:16]
 
-    @staticmethod
-    def _vi(name):
-        import onnx
-        return onnx.helper.make_empty_tensor_value_info(name)
+    def _use(self, key):
+        """Take the prepared file if it's there and undamaged (a power cut can leave half a file)."""
+        try:
+            with open(os.path.join(self.cache_dir, key + ".json")) as f:
+                m = json.load(f)
+            file = os.path.join(self.cache_dir, m["file"])
+            h = hashlib.sha256()
+            with open(file, "rb") as f:
+                while True:
+                    c = f.read(1 << 20)
+                    if not c:
+                        break
+                    h.update(c)
+            if h.hexdigest() != m["sha256"]:
+                return False
+        except (OSError, ValueError, KeyError):
+            return False
+        self.file, self.in_h, self.in_w = file, m["in_h"], m["in_w"]
+        self.input_name, self.feature_dim = m["input"], m["feature_dim"]
+        return True
 
-    def _pick_feature_tensors(self, model):
-        """Find the last wide activation at stride 32 and stride 16 (the layers that feed the head)."""
-        existing = {o.name for o in model.graph.output}
-        inits = {i.name for i in model.graph.initializer}
-        cands = []
-        for node in model.graph.node:
-            if node.op_type in ("Constant", "Shape", "Gather", "Unsqueeze", "Concat", "Reshape", "Cast"):
-                continue
-            for o in node.output:
-                if o and o not in existing and o not in inits:
-                    cands.append(o)
-        probe = type(model)()
-        probe.CopyFrom(model)
-        del probe.graph.output[:]
-        probe.graph.output.extend(self._vi(n) for n in cands)
-        sess = self.ort.InferenceSession(probe.SerializeToString(), self.opts, providers=["CPUExecutionProvider"])
-        outs = sess.run(None, {self.input_name: np.zeros((1, 3, self.in_h, self.in_w), np.float32)})
-        picked = []
-        for stride in (32, 16):
-            h, w = self.in_h // stride, self.in_w // stride
-            last = None
-            for name, arr in zip(cands, outs):
-                if isinstance(arr, np.ndarray) and arr.ndim == 4 and arr.shape[2:] == (h, w) \
-                        and arr.shape[1] >= 64 and arr.dtype == np.float32:
-                    last = name
-            if last:
-                picked.append(last)
-        return picked
+    def open_up(self):
+        """Prepare if needed, then try it once. Raises when the model can't be used."""
+        key = self._key()
+        for attempt in (1, 2):
+            if not self._use(key):
+                log.info("preparing the failure model (once, takes a little while)")
+                os.makedirs(self.cache_dir, exist_ok=True)
+                for n in os.listdir(self.cache_dir):
+                    os.unlink(os.path.join(self.cache_dir, n))
+                r = subprocess.run([sys.executable, "-m", "app.detector", self.path, self.cache_dir, key],
+                                   cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                   capture_output=True, text=True, timeout=1200)
+                if r.returncode or not self._use(key):
+                    raise RuntimeError((r.stderr or "no result").strip().splitlines()[-1][:200])
+            try:
+                self.ready.set()
+                self.detect(Image.new("RGB", (self.in_w, self.in_h)))
+                return
+            except Exception:  # noqa: BLE001
+                self.ready.clear()
+                if attempt == 2:
+                    raise
+                log.exception("the prepared model doesn't work, making it again")
+                os.unlink(os.path.join(self.cache_dir, key + ".json"))
+
+    def open_plain(self):
+        """Full disk or anything else in the way of the prepared file: the original still finds failures."""
+        import onnxruntime as ort
+        self.file, self.feature_dim = self.path, None
+        i = self._open().get_inputs()[0]
+        self.input_name = i.name
+        self.in_h, self.in_w = (d if isinstance(d, int) else 416 for d in i.shape[2:4])
+        self.ready.set()
+        self.detect(Image.new("RGB", (self.in_w, self.in_h)))
+
+    def _open(self):
+        import onnxruntime as ort
+        return ort.InferenceSession(self.file, _session_options(ort, self.threads), providers=["CPUExecutionProvider"])
+
+    def rest(self, force=False):
+        """Close the model when nobody has used it for a while."""
+        with self._lock:
+            if self._session is None or (not force and time.time() - self.last_used < self.REST_S):
+                return
+            self._session = None
+        gc.collect()
+        mem.trim()
 
     def detect(self, img: Image.Image):
         """Returns (detections, features). detections: [(confidence, (x1,y1,x2,y2) normalized)]."""
         x = img.convert("RGB").resize((self.in_w, self.in_h), Image.BILINEAR)
         x = np.asarray(x, dtype=np.float32).transpose(2, 0, 1)[None] / 255.0
-        outs = self.session.run(None, {self.input_name: x})
+        if not self.ready.wait(90):
+            raise RuntimeError(self.error or "the failure model isn't ready yet")
+        with self._lock:                        # one at a time, and never closed in the middle of a picture
+            if self._session is None:
+                self._session = self._open()
+            self.last_used = time.time()
+            outs = self._session.run(None, {self.input_name: x})
+            self.last_used = time.time()
         boxes, confs = outs[0], outs[1]
         boxes = boxes[0, :, 0, :]              # [N, 4] x1,y1,x2,y2
         conf = confs[0].max(axis=1)            # single class: "failure"
@@ -113,6 +168,95 @@ class FailureModel:
         dets = [(float(conf[i]), tuple(float(v) for v in boxes[i])) for i in idx]
         feats = [np.concatenate([t.mean(axis=(2, 3))[0], t.max(axis=(2, 3))[0]]) for t in outs[2:]]
         return dets, (np.concatenate(feats).astype(np.float32) if feats else None)
+
+
+def _session_options(ort, threads):
+    o = ort.SessionOptions()
+    o.intra_op_num_threads = threads            # leave a core free for the web app
+    o.enable_cpu_mem_arena = False              # working memory goes back after every picture
+    o.add_session_config_entry("session.disable_prepacking", "1")               # no second copy of the weights
+    o.add_session_config_entry("session.use_memory_mapped_ort_model", "1")      # weights stay in the file
+    o.add_session_config_entry("session.use_ort_model_bytes_for_initializers", "1")
+    return o
+
+
+def _pick_feature_tensors(ort, vi, model, input_name, in_h, in_w):
+    """Find the last wide activation at stride 32 and stride 16 (the layers that feed the head)."""
+    existing = {o.name for o in model.graph.output}
+    inits = {i.name for i in model.graph.initializer}
+    cands = []
+    for node in model.graph.node:
+        if node.op_type in ("Constant", "Shape", "Gather", "Unsqueeze", "Concat", "Reshape", "Cast"):
+            continue
+        for o in node.output:
+            if o and o not in existing and o not in inits:
+                cands.append(o)
+    probe = type(model)()
+    probe.CopyFrom(model)
+    del probe.graph.output[:]
+    probe.graph.output.extend(vi(n) for n in cands)
+    sess = ort.InferenceSession(probe.SerializeToString(), providers=["CPUExecutionProvider"])
+    outs = sess.run(None, {input_name: np.zeros((1, 3, in_h, in_w), np.float32)})
+    picked = []
+    for stride in (32, 16):
+        h, w = in_h // stride, in_w // stride
+        last = None
+        for name, arr in zip(cands, outs):
+            if isinstance(arr, np.ndarray) and arr.ndim == 4 and arr.shape[2:] == (h, w) \
+                    and arr.shape[1] >= 64 and arr.dtype == np.float32:
+                last = name
+        if last:
+            picked.append(last)
+    return picked
+
+
+def prepare(path, cache_dir, key):
+    """Runs in its own process (this needs about 1 GB for a moment, all of it returned when the process ends):
+    adds the feature outputs, lets onnxruntime optimize the network for this processor and writes the result."""
+    import onnx
+    import onnxruntime as ort
+    vi = onnx.helper.make_empty_tensor_value_info
+    model = onnx.load(path)
+    dims = model.graph.input[0].type.tensor_type.shape.dim
+    in_h, in_w = int(dims[2].dim_value or 416), int(dims[3].dim_value or 416)
+    name = model.graph.input[0].name
+    outputs, feats = [o.name for o in model.graph.output][:2], []
+    try:
+        feats = _pick_feature_tensors(ort, vi, model, name, in_h, in_w)
+    except Exception as e:  # noqa: BLE001
+        print(f"no feature layers, own training is off: {e}", file=sys.stderr)
+    del model.graph.output[:]
+    model.graph.output.extend(vi(n) for n in outputs + feats)
+    plain = os.path.join(cache_dir, key + ".onnx")
+    onnx.save(model, plain)
+    del model
+    x = {name: np.random.default_rng(1).random((1, 3, in_h, in_w), np.float32)}
+    want = ort.InferenceSession(plain, providers=["CPUExecutionProvider"]).run(None, x)
+    file = os.path.join(cache_dir, key + ".ort")
+    try:
+        o = ort.SessionOptions()
+        o.optimized_model_filepath = file
+        o.add_session_config_entry("session.save_model_format", "ORT")
+        ort.InferenceSession(plain, o, providers=["CPUExecutionProvider"])
+        got = ort.InferenceSession(file, _session_options(ort, 0), providers=["CPUExecutionProvider"]).run(None, x)
+        worst = max(float(np.abs(a - b).max()) for a, b in zip(want, got))
+        if worst > 1e-3:
+            raise RuntimeError(f"results differ by {worst}")
+        os.unlink(plain)
+    except Exception as e:  # noqa: BLE001
+        print(f"using the plain model: {e}", file=sys.stderr)
+        file = plain
+    with open(file, "rb") as f:
+        sha = hashlib.sha256(f.read()).hexdigest()
+        os.fsync(f.fileno())
+    meta = {"file": os.path.basename(file), "sha256": sha, "input": name, "in_h": in_h, "in_w": in_w,
+            "features": feats, "feature_dim": int(sum(2 * t.shape[1] for t in want[2:])) or None}
+    tmp = os.path.join(cache_dir, key + ".tmp")
+    with open(tmp, "w") as f:
+        json.dump(meta, f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, os.path.join(cache_dir, key + ".json"))
 
 
 def _nms(boxes, confs, thresh):
@@ -237,12 +381,23 @@ class DetectionLoop:
             self.error = f"model not found at {model_path}"
             log.error(self.error)
             return
+        self.model = FailureModel(model_path, os.path.join(data_dir, "model"))
+
+    def _get_ready(self):
+        """In the background, so the bed relay and the website are up right away after a restart."""
         try:
-            self.model = FailureModel(model_path)
-            log.info("failure model loaded (%dx%d)", self.model.in_w, self.model.in_h)
+            try:
+                self.model.open_up()
+            except Exception:  # noqa: BLE001
+                log.exception("couldn't prepare the failure model, using the original file (own training is off)")
+                self.model.open_plain()
+            log.info("failure model ready (%dx%d, %s features)", self.model.in_w, self.model.in_h, self.model.feature_dim)
+            return True
         except Exception as e:  # noqa: BLE001
-            self.error = f"model failed to load: {e}"
+            self.error = self.model.error = f"model failed to load: {e}"
+            self.model = None
             log.exception("model load")
+            return False
 
     def start(self):
         threading.Thread(target=self._run, name="detector", daemon=True).start()
@@ -316,13 +471,20 @@ class DetectionLoop:
             self.dataset.end_print(new, self.flagged)
 
     def _run(self):
-        if self.model is None:
+        if self.model is None or not self._get_ready():
             return
+        n = 0
         while True:
             time.sleep(INTERVAL_S)
+            n += 1
             try:
                 self._tick()
+                self.error = None
+                self.model.rest()
+                if n % 30 == 0:
+                    mem.trim()
             except Exception:  # noqa: BLE001
+                self.error = "the last check failed, trying again (see the log)"
                 log.exception("detection tick failed")
 
     def _tick(self):
@@ -397,3 +559,7 @@ class DetectionLoop:
             self.events.add("warn", "Possible failure - keep an eye on it")
             self.notifier.send("Possible print failure", "Something looks off. Take a look.",
                                priority="high", tags="eyes", image=snap)
+
+
+if __name__ == "__main__":
+    prepare(*sys.argv[1:4])

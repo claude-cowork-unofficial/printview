@@ -664,20 +664,42 @@ PAGE_FILE = os.path.join(HERE, "page.html")
 SLICER_FILE = os.path.join(HERE, "second-slice.html")
 BRIDGE_FILE = os.path.join(HERE, "slicer_bridge.js")
 EARLY_FILE = os.path.join(HERE, "slicer_early.js")
-_slicer_cache = {"key": None, "page": None, "blobs": {}}
+SLICER_DIR = os.path.join(DATA, "slicer")       # the page and its two engines, ready to send, on disk instead of in memory
+_slicer_cache = {"key": None, "parts": {}}
 _slicer_lock = threading.Lock()
 
 
-def _slicer_page():
-    """(plain, gzipped, etag) of the slicer with the PrintView bridge added. Rebuilt when either file changes."""
+def _slicer_save(name, data):
+    """Writes <name> and <name>.gz, returns its etag."""
     import gzip
+    for suffix, body in (("", data), (".gz", gzip.compress(data, 6))):
+        p = os.path.join(SLICER_DIR, name + suffix)
+        with open(p + ".tmp", "wb") as f:
+            f.write(body)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(p + ".tmp", p)
+    return '"' + hashlib.md5(data).hexdigest()[:16] + '"'
+
+
+def _slicer_page():
+    """The slicer with the PrintView bridge added: {part: etag}, files in SLICER_DIR. Made again when any file changes."""
     try:
-        key = (os.path.getmtime(SLICER_FILE), os.path.getsize(SLICER_FILE), os.path.getmtime(BRIDGE_FILE),
-               os.path.getmtime(EARLY_FILE))
+        key = [os.path.getmtime(SLICER_FILE), os.path.getsize(SLICER_FILE), os.path.getmtime(BRIDGE_FILE),
+               os.path.getmtime(EARLY_FILE), os.path.getmtime(__file__)]
     except OSError:
         return None
     with _slicer_lock:
         if _slicer_cache["key"] != key:
+            idx = os.path.join(SLICER_DIR, "index.json")
+            try:                                          # still there from before a restart?
+                j = json.load(open(idx))
+                if j["key"] == key and all(os.path.getsize(os.path.join(SLICER_DIR, n)) == z for n, z in j["sizes"].items()):
+                    _slicer_cache.update(key=key, parts=j["parts"])
+                    return _slicer_cache["parts"]
+            except (OSError, ValueError, KeyError):
+                pass
+            os.makedirs(SLICER_DIR, exist_ok=True)
             html = open(SLICER_FILE, "rb").read()
             # The slicer starts its engine 0.5 s after its script runs, but the engine data sits further down
             # the page, so over the internet it isn't loaded yet and the first slice fails. Wait for the full page.
@@ -694,7 +716,7 @@ def _slicer_page():
             # Light page: the two big engines (slicing engine 16 MB, STEP reader 10 MB, both base64) are taken
             # out. Slicing and STEP reading happen on the Pi; the parts are only downloaded if this device
             # slices or reads STEP itself (/slicer/part/<id>). The page drops from ~10 MB to well under 1 MB.
-            blobs = {}
+            made = {}
             for bid in (b"ssWasm", b"occtWasm"):
                 m = re.search(rb'<script[^>]*id="' + bid + rb'"[^>]*>', html)
                 if not m:
@@ -702,12 +724,17 @@ def _slicer_page():
                 a = m.end()
                 e = html.find(b"</script>", a)
                 data = html[a:e]
-                blobs[bid.decode()] = (data, gzip.compress(data, 6), '"' + hashlib.md5(data).hexdigest()[:16] + '"')
+                made[bid.decode()] = _slicer_save(bid.decode(), data)
                 html = html[:a] + html[e:]
-            _slicer_cache["blobs"] = blobs
-            _slicer_cache["page"] = (html, gzip.compress(html, 6), '"' + hashlib.md5(html).hexdigest()[:16] + '"')
-            _slicer_cache["key"] = key
-        return _slicer_cache["page"]
+            made["page"] = _slicer_save("page", html)
+            sizes = {n: os.path.getsize(os.path.join(SLICER_DIR, n)) for p in made for n in (p, p + ".gz")}
+            with open(idx + ".tmp", "w") as f:
+                json.dump({"key": key, "parts": made, "sizes": sizes}, f)
+            os.replace(idx + ".tmp", idx)
+            _slicer_cache.update(key=key, parts=made)
+        return _slicer_cache["parts"]
+
+
 SAFE_PATH = re.compile(r"/[A-Za-z0-9_./-]*")
 
 
@@ -993,12 +1020,9 @@ class H(BaseHTTPRequestHandler):
 
     def slicer_part(self, bid):
         """One of the big engine parts of the slicer, only fetched when this device slices or reads STEP itself."""
-        if not _slicer_page():
+        etag = (_slicer_page() or {}).get(bid) if bid in ("ssWasm", "occtWasm") else None
+        if not etag:
             return self.send(404, "not found")
-        part = _slicer_cache["blobs"].get(bid)
-        if not part:
-            return self.send(404, "not found")
-        raw, gz, etag = part
         if self.headers.get("If-None-Match") == etag:
             self.send_response(304)
             self.send_header("ETag", etag)
@@ -1006,24 +1030,28 @@ class H(BaseHTTPRequestHandler):
             self.end_headers()
             return
         use_gz = "gzip" in (self.headers.get("Accept-Encoding") or "")
-        body = gz if use_gz else raw
+        path = os.path.join(SLICER_DIR, bid + (".gz" if use_gz else ""))
         self.send_response(200)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
         if use_gz:
             self.send_header("Content-Encoding", "gzip")
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(os.path.getsize(path)))
         self.send_header("ETag", etag)
         self.send_header("Cache-Control", "private, no-cache")
         self.end_headers()
-        self.write_all(body)
+        with open(path, "rb") as f:
+            while True:
+                c = f.read(262144)
+                if not c:
+                    break
+                self.write_all(c)
 
     def slicer(self):
         """The in-browser slicer (Second Slice). It slices on the viewer's own device; "Send to printer"
         uploads the result through PrintView's normal upload (needs the general code)."""
-        page = _slicer_page()
-        if not page:
+        etag = (_slicer_page() or {}).get("page")
+        if not etag:
             return self.send(404, "The slicer isn't installed on this Pi (second-slice.html missing).")
-        raw, gz, etag = page
         # Set before the 304 below too: a browser copies a 304's headers onto its saved copy, so a 304 with
         # the site's strict policy would block the slicer's WebAssembly engine on every later visit.
         # The slicer runs its engine as WebAssembly in background workers made from the page itself.
@@ -1037,17 +1065,22 @@ class H(BaseHTTPRequestHandler):
             self.end_headers()
             return
         use_gz = "gzip" in (self.headers.get("Accept-Encoding") or "")
-        body = gz if use_gz else raw
+        path = os.path.join(SLICER_DIR, "page" + (".gz" if use_gz else ""))
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         if use_gz:
             self.send_header("Content-Encoding", "gzip")
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Length", str(os.path.getsize(path)))
         self.send_header("ETag", etag)
         self.send_header("Cache-Control", "private, no-cache")     # checks for a new version, re-downloads only if changed
         self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.end_headers()
-        self.write_all(body)
+        with open(path, "rb") as f:
+            while True:
+                c = f.read(262144)
+                if not c:
+                    break
+                self.write_all(c)
 
     def public_streams(self, query):
         try:

@@ -26,7 +26,7 @@ from .camera import BambuCamera
 from .dataset import Dataset
 from .detector import DetectionLoop
 from .printer import BambuPrinter
-from . import printer_fixes
+from . import mem, printer_fixes
 printer_fixes.apply()   # printer.py on the Pi is kept as is; the fixed commands are applied from here
 from . import sdcard as sd
 from . import gcode3d
@@ -1972,6 +1972,7 @@ async def api_remote_forget(request):
 
 def main():
     import ssl
+    mem.tune()
     app = build_app()
 
     async def serve():
