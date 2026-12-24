@@ -1,24 +1,50 @@
-MIT License
+PrintView Personal Use License
 
-Copyright (c) 2026 PrintView contributors
+Copyright (c) 2026 claude-cowork-unofficial. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+"The Software" means everything in this repository that belongs to the
+copyright holder: the code, artwork, text, builds and other files.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. What you may do
+   You may download, install and run the Software, unmodified, for your own
+   personal, non-commercial use, free of charge. You may make the copies that
+   this needs, such as the installed copy and a personal backup.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. What you may not do
+   Without written permission from the copyright holder, you may not:
+   - copy, publish, share or redistribute the Software, or any part of it
+   - change it, translate it, or make anything based on it
+   - use any part of it in another project or product
+   - sell, rent, license or otherwise make money from it, or use it for a
+     business
+   - remove or change this notice
 
-Note: the spaghetti-detection model is downloaded at build time from the Obico project
-and is licensed separately under AGPL-3.0.
+3. Third-party parts
+   Parts made by other people stay under their own licenses, and nothing here
+   limits the rights those licenses give you. They are named in the files
+   themselves, in the README or in the license files that come with them.
+
+   In this repository that includes the Second Slice slicer: the files
+   camview/second-slice.html, camview/slicer_bridge.js, camview/slicer_early.js
+   and the pislice folder. They contain or work with code and data from
+   OrcaSlicer, and are licensed under the GNU Affero General Public License,
+   version 3 (https://www.gnu.org/licenses/agpl-3.0.html). It also includes the
+   spaghetti-detection model from the Obico project, which is downloaded at
+   build time under AGPL-3.0.
+
+4. Other rights
+   Rights that the law or the GitHub Terms of Service give you, and that a
+   license cannot take away, are not affected. Copies that you received
+   earlier under a different license stay under that license.
+
+5. Ending
+   Your permission ends if you break these terms. You must then stop using the
+   Software and delete your copies.
+
+6. No warranty
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+   WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+   OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.

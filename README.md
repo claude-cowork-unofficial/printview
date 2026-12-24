@@ -240,3 +240,7 @@ The `arduino/` folder has sketches for an Arduino Uno that switches an external 
 - The P1S camera sends about 1 picture per second over the network. That's the printer's limit.
 - Your settings, recordings, timelapses and trained model are stored in `~/printview/data`. Back it up to keep them.
 - The spaghetti model comes from Obico (AGPL-3.0) and is downloaded during the build.
+
+## License
+
+Free for personal use. You may install and run it, but not copy, change, share or sell it. See [LICENSE](LICENSE). The slicer (Second Slice) and the spaghetti model are AGPL-3.0, as the license file explains.
