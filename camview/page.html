@@ -2532,26 +2532,26 @@ function scareWake() { try { scareAC = scareAC || new (window.AudioContext || wi
 for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => { if (!unlocked && scareOn) scareWake(); });      // browsers allow sound only after a tap or a key
 let scarePic = null, scareSnd = null;
 async function scareLoad() {
-  if (!scarePic) { const i = new Image(); i.src = BASE + "/scare.webp"; await i.decode(); scarePic = i; }
-  if (!scareSnd && scareAC) scareSnd = await scareAC.decodeAudioData(await (await fetch(BASE + "/scare.mp3")).arrayBuffer());
+  if (!scarePic) { const i = new Image(); i.src = BASE + "/scare.webp?v=2"; await i.decode(); scarePic = i; }
+  if (!scareSnd && scareAC) scareSnd = await scareAC.decodeAudioData(await (await fetch(BASE + "/scare.mp3?v=2")).arrayBuffer());
 }
 function scream() {
   const a = scareAC; if (!a || a.state !== "running" || !scareSnd) return;
-  const s = a.createBufferSource(), v = a.createGain(); s.buffer = scareSnd; v.gain.value = .6; s.connect(v); v.connect(a.destination); s.start();
+  const s = a.createBufferSource(), v = a.createGain(); s.buffer = scareSnd; v.gain.value = .4; s.connect(v); v.connect(a.destination); s.start();
 }
 // she lunges out of the dark while her mouth opens, shakes, and is gone
 function scareFace(g, t, W, H) {
   g.globalAlpha = 1; g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
-  if (t > 1.55) return;
+  if (t > 1.2) return;
   const k = Math.min(1, t / .16), e = 1 - (1 - k) ** 3, fw = scarePic.naturalWidth / 4, fh = scarePic.naturalHeight, n = Math.min(3, k * 3.4);
-  const S = Math.min(Math.max(W * .95 / fw, H * 1.02 / fh), H * 1.12 / fh) * (.42 + .62 * e + t * .16), j = S * (t < 1 ? 13 : 7), a = Math.floor(n), m = n - a;
+  const S = Math.min(Math.max(W * .95 / fw, H * 1.02 / fh), H * 1.12 / fh) * (.42 + .62 * e + t * .16), j = S * (t < 1 ? 6 : 3), a = Math.floor(n), m = n - a;
   g.translate(W / 2 + Math.sin(t * 71) * j, H / 2 + Math.cos(t * 57) * j * .8); g.rotate(Math.sin(t * 43) * .035); g.imageSmoothingQuality = "high";
   const put = (i, o, z) => { g.globalAlpha = o; g.drawImage(scarePic, i * fw, 0, fw, fh, -fw * z / 2, -fh * z * .52, fw * z, fh * z); };
   put(a, 1, S); if (m > .02 && a < 3) put(a + 1, m, S);
   if (k < 1 || t < .5) { put(Math.min(3, a + 1), .22, S * 1.07); put(Math.min(3, a + 1), .12, S * 1.14); }      // rushing at you
   g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
 }
-async function scare(test) { if (calm() || document.querySelector(".fun")) return; try { await scareLoad(); } catch (e) { if (!scarePic) return; } if (unlocked && !test) return; scream(); fun(1750, scareFace); }
+async function scare(test) { if (calm() || document.querySelector(".fun")) return; try { await scareLoad(); } catch (e) { if (!scarePic) return; } if (unlocked && !test) return; scream(); fun(1350, scareFace); }
 setInterval(async () => {
   if (unlocked || !scareOn) { scareN = 0; return; }
   if (document.hidden || scareBusy || GAME.on || document.activeElement === $("#code")) return;      // not while typing the code
