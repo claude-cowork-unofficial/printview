@@ -95,8 +95,6 @@ final class CamPip {
             }
         });
         VideoFxActivity.apply(a, c.img);
-        c.img.setScaleX(Math.signum(c.img.getScaleX()));   // keep colors and flips, skip zoom in the small window
-        c.img.setScaleY(Math.signum(c.img.getScaleY()));
         c.running = true;
         c.poll();
         return c;
@@ -130,7 +128,7 @@ final class CamPip {
                 ui.post(new Runnable() {
                     public void run() {
                         if (!running) return;
-                        if (fb != null) img.setImageBitmap(fb);
+                        if (fb != null) { img.setImageBitmap(fb); VideoFxActivity.fit(img); }
                         ui.postDelayed(new Runnable() { public void run() { poll(); } }, fok ? 1000 : 3000);
                     }
                 });

@@ -197,6 +197,8 @@ details>summary:before{content:"\25B8";display:inline-block;margin-right:6px;tra
 .v3d-wait{height:var(--v3d-h,380px);display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;border-radius:14px;background:var(--s2);color:var(--mu)}
 @media (max-width:600px){#p3d{--v3d-h:300px}}
 .flow{margin:10px 0 0;max-height:340px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;font:11.5px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
+#vfx_crop i{position:absolute;box-sizing:border-box;border:2px solid #ffb224;box-shadow:0 0 0 2000px rgba(0,0,0,.62)}
+#vfx_crop i::before{content:"";position:absolute;inset:-5px;background:linear-gradient(#ffb224,#ffb224) 0 0,linear-gradient(#ffb224,#ffb224) 100% 0,linear-gradient(#ffb224,#ffb224) 0 100%,linear-gradient(#ffb224,#ffb224) 100% 100%;background-size:14px 14px;background-repeat:no-repeat}
 </style>
 </head>
 <body>
@@ -2283,6 +2285,10 @@ VIEWS.admin = {
     <div class="card"><div class="row"><div class="grow"><div style="font-weight:650;font-size:17px">Freeze everyone</div>
         <div class="mu sm" id="aFrzTxt">People on the general code can only watch the camera. You keep full control.</div></div>
         <label class="sw"><input type="checkbox" id="aFrz"><span></span></label></div></div>
+      <div class="card"><div class="row"><div class="grow"><div style="font-weight:650;font-size:17px">Jump scares</div>
+        <div class="mu sm">Anyone watching without a code gets one every minute. Nobody with a code ever does.</div></div>
+        <button class="btn sm" id="aScareTry">Preview</button>
+        <label class="sw"><input type="checkbox" id="aScare"><span></span></label></div></div>
     <div class="card"><div class="row"><div class="h grow" style="margin:0">Y-axis exercise</div><span class="chip" id="exChip">-</span></div>
       <div class="mu sm" style="margin:8px 0 10px" id="exTxt">Homes, lifts the nozzle 20 mm, then moves the toolhead back and forth on Y only. Stops by itself, or if a print starts.</div>
       <div class="row w" id="exSet"><span class="sm">Hours</span><input type="number" id="exH" value="24" min="0.05" max="48" step="0.5" style="width:80px">
@@ -2302,6 +2308,8 @@ VIEWS.admin = {
       <div class="mu sm" id="aMapTxt" style="margin-top:6px"></div>
       <div class="mu sm" style="margin-top:6px">Same address + same browser counted as one device. Tap an address to look it up.</div>
       <div class="list" id="aVis" style="margin-top:10px"><div class="mu">Loading...</div></div></div>`;
+    $("#aScare").onchange = async e => { const on = e.target.checked; try { await api("/admin/scare", {on}); toast(on ? "Jump scares are on for people without a code" : "Jump scares are off"); } catch (x) { toast(x.message); } this.load(); };
+    $("#aScareTry").onclick = async () => { scareWake(); if (calm()) toast("Your device asks for less motion, so it stays hidden here"); scare(true); };
     $("#aFrz").onchange = async e => {
       const want = e.target.checked;
       try { await api("/admin/freeze", {frozen: want}); toast(want ? "Everyone else is frozen" : "Controls are back on for everyone"); this.load(); }
@@ -2333,6 +2341,7 @@ VIEWS.admin = {
     try {
       const s = await api("/admin/state");
       if (document.activeElement !== $("#aFrz")) $("#aFrz").checked = !!s.frozen;
+      $("#aScare").checked = !!s.scare;
       $("#aFrzTxt").textContent = s.frozen ? "Frozen: people on the general code can only watch the camera." : "People on the general code can only watch the camera. You keep full control.";
       $("#aFrzTxt").style.color = s.frozen ? "var(--bad)" : "";
       const ago = x => x < 60 ? "active now" : x < 3600 ? Math.floor(x / 60) + " min ago" : x < 86400 ? Math.floor(x / 3600) + " h ago" : Math.floor(x / 86400) + " d ago";
@@ -2436,7 +2445,7 @@ const calm = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
 function fun(ms, draw) {
   if (calm() || document.querySelector(".fun")) return;
   const c = document.createElement("canvas"), g = c.getContext("2d"), t0 = performance.now();
-  c.className = "fun"; c.width = innerWidth; c.height = innerHeight; document.body.appendChild(c);
+  c.className = "fun"; c.width = innerWidth; c.height = innerHeight; (document.fullscreenElement || document.body).appendChild(c);
   const step = t => { t -= t0; if (t > ms) return c.remove(); g.clearRect(0, 0, c.width, c.height); g.globalAlpha = Math.min(1, (ms - t) / 600); draw(g, t / 1000, c.width, c.height); requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
@@ -2516,10 +2525,47 @@ const GAME = {on: false,
   }};
 $("#offMsg").onclick = e => { if (tab === "printtab" || innerWidth >= 960) { e.stopPropagation(); GAME.start(); } };
 
+// 6. jump scare: people watching without a code get one after every minute of watching. The owner turns it on or off in
+// Access. Our own 3D render and our own scream. Not shown to anyone who asked their device for less motion.
+let scareN = 0, scareAC = null, scareBusy = false, scareOn = false;
+function scareWake() { try { scareAC = scareAC || new (window.AudioContext || window.webkitAudioContext)(); if (scareAC.state === "suspended") scareAC.resume(); } catch (e) {} }
+for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => { if (!unlocked && scareOn) scareWake(); });      // browsers allow sound only after a tap or a key
+let scarePic = null, scareSnd = null;
+async function scareLoad() {
+  if (!scarePic) { const i = new Image(); i.src = BASE + "/scare.webp"; await i.decode(); scarePic = i; }
+  if (!scareSnd && scareAC) scareSnd = await scareAC.decodeAudioData(await (await fetch(BASE + "/scare.mp3")).arrayBuffer());
+}
+function scream() {
+  const a = scareAC; if (!a || a.state !== "running" || !scareSnd) return;
+  const s = a.createBufferSource(), v = a.createGain(); s.buffer = scareSnd; v.gain.value = .6; s.connect(v); v.connect(a.destination); s.start();
+}
+// she lunges out of the dark while her mouth opens, shakes, and is gone
+function scareFace(g, t, W, H) {
+  g.globalAlpha = 1; g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+  if (t > 1.55) return;
+  const k = Math.min(1, t / .16), e = 1 - (1 - k) ** 3, fw = scarePic.naturalWidth / 4, fh = scarePic.naturalHeight, n = Math.min(3, k * 3.4);
+  const S = Math.min(Math.max(W * .95 / fw, H * 1.02 / fh), H * 1.12 / fh) * (.42 + .62 * e + t * .16), j = S * (t < 1 ? 13 : 7), a = Math.floor(n), m = n - a;
+  g.translate(W / 2 + Math.sin(t * 71) * j, H / 2 + Math.cos(t * 57) * j * .8); g.rotate(Math.sin(t * 43) * .035); g.imageSmoothingQuality = "high";
+  const put = (i, o, z) => { g.globalAlpha = o; g.drawImage(scarePic, i * fw, 0, fw, fh, -fw * z / 2, -fh * z * .52, fw * z, fh * z); };
+  put(a, 1, S); if (m > .02 && a < 3) put(a + 1, m, S);
+  if (k < 1 || t < .5) { put(Math.min(3, a + 1), .22, S * 1.07); put(Math.min(3, a + 1), .12, S * 1.14); }      // rushing at you
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+}
+async function scare(test) { if (calm() || document.querySelector(".fun")) return; try { await scareLoad(); } catch (e) { if (!scarePic) return; } if (unlocked && !test) return; scream(); fun(1750, scareFace); }
+setInterval(async () => {
+  if (unlocked || !scareOn) { scareN = 0; return; }
+  if (document.hidden || scareBusy || GAME.on || document.activeElement === $("#code")) return;      // not while typing the code
+  if (++scareN === 45 && scareOn && !calm()) scareLoad().catch(() => {});      // ready in time
+  if (scareN < 60) return;
+  scareN = 0; scareBusy = true;
+  try { const me = await (await fetch(BASE + "/me", {cache: "no-store"})).json(); if (me.scare && !me.unlocked && !unlocked && !document.hidden) scare(); } catch (e) {}
+  scareBusy = false;
+}, 1000);
+
 // ------------------------------------------------------------ start
 document.addEventListener("visibilitychange", () => { if (!document.hidden && unlocked) poll(); });
 (async () => {
-  try { const me = await (await fetch(BASE + "/me", {cache: "no-store"})).json(); frozen = !!me.frozen; setUnlocked(!!me.unlocked, me.role); }
+  try { const me = await (await fetch(BASE + "/me", {cache: "no-store"})).json(); frozen = !!me.frozen; scareOn = !!me.scare; setUnlocked(!!me.unlocked, me.role); }
   catch (e) { setUnlocked(false); }
 })();
 </script>
@@ -2529,10 +2575,25 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && un
 (function(){
   const IMG = document.querySelector(window.VFX_IMG), BOX = document.querySelector(window.VFX_BOX);
   if (!IMG || !BOX) return;
-  const KEY = "pw_vfx", D = {bright:100, contrast:100, sat:100, hue:0, gray:false, invert:false, sepia:false, flipH:false, flipV:false, zoom:100, night:false};
+  const KEY = "pw_vfx", D = {bright:100, contrast:100, sat:100, hue:0, gray:false, invert:false, sepia:false, flipH:false, flipV:false, zoom:100, cx:500, cy:500, night:false};
   let v = Object.assign({}, D);
   try { Object.assign(v, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} };
+  // Crop: cx/cy is the middle of the part you keep (0..1000 of the picture), zoom says how big it is.
+  // The rest is clipped away too, so it doesn't come back in the black bars of a full-screen view.
+  const lim = () => { const h = 500 / (v.zoom / 100); v.cx = Math.max(h, Math.min(1000 - h, v.cx)); v.cy = Math.max(h, Math.min(1000 - h, v.cy)); };
+  function fit(){
+    const z = v.zoom / 100, W = IMG.clientWidth, H = IMG.clientHeight, a = IMG.naturalWidth ? IMG.naturalWidth / IMG.naturalHeight : 16 / 9;
+    lim();
+    const w = Math.min(W, H * a), h = w / a, sx = v.flipH ? -1 : 1, sy = v.flipV ? -1 : 1;
+    IMG.style.transformOrigin = "center";
+    IMG.style.transform = `translate(${sx * (.5 - v.cx / 1000) * w * z}px, ${sy * (.5 - v.cy / 1000) * h * z}px) scale(${sx * z}, ${sy * z})`;
+    const l = (W - w) / 2 + (v.cx / 1000 - .5 / z) * w, t = (H - h) / 2 + (v.cy / 1000 - .5 / z) * h;
+    IMG.style.clipPath = z > 1 ? `inset(${t}px ${W - l - w / z}px ${H - t - h / z}px ${l}px)` : "";
+  }
+  let shape = 0;
+  IMG.addEventListener("load", () => { const a = IMG.naturalWidth / IMG.naturalHeight; if (a !== shape) { shape = a; fit(); } });
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(IMG);
   function apply(){
     const f = [`brightness(${v.bright}%)`, `contrast(${v.contrast}%)`, `saturate(${v.sat}%)`, `hue-rotate(${v.hue}deg)`];
     if (v.gray) f.push("grayscale(1)");
@@ -2540,8 +2601,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && un
     if (v.invert) f.push("invert(1)");
     if (v.night) f.push("grayscale(1) sepia(1) hue-rotate(70deg) saturate(3) brightness(1.2)");
     IMG.style.filter = f.join(" ");
-    IMG.style.transform = `scale(${(v.flipH?-1:1)*v.zoom/100}, ${(v.flipV?-1:1)*v.zoom/100})`;
-    IMG.style.transformOrigin = "center";
+    fit();
     BOX.style.overflow = "hidden";
   }
   const btn = document.createElement("button");
@@ -2555,7 +2615,10 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && un
   const sl = (k,l,min,max,u) => `<label style="display:block;margin:8px 0">${l} <span id="vfx_${k}_v" style="float:right;opacity:.7"></span><input type="range" min="${min}" max="${max}" data-k="${k}" data-u="${u}" style="width:100%"></label>`;
   const ck = (k,l) => `<label style="display:inline-flex;gap:6px;align-items:center;margin:6px 12px 6px 0"><input type="checkbox" data-k="${k}">${l}</label>`;
   p.innerHTML = `<div style="display:flex;align-items:center;margin-bottom:6px"><b style="flex:1">Video settings</b><button type="button" id="vfx_x" style="background:none;border:0;color:#aaa;font-size:20px;cursor:pointer">×</button></div>
-    ${sl("bright","Brightness",20,250,"%")}${sl("contrast","Contrast",20,250,"%")}${sl("sat","Saturation",0,300,"%")}${sl("hue","Hue shift",0,360,"°")}${sl("zoom","Zoom",100,400,"%")}
+    <div style="margin:4px 0 6px">Cut off the edges</div>
+    <div id="vfx_crop" style="position:relative;overflow:hidden;background:#000;touch-action:none;cursor:move;user-select:none"><canvas width="640" height="360" style="display:block;width:100%"></canvas><i></i></div>
+    <div style="display:flex;align-items:center;gap:10px;margin:6px 0 10px;font-size:12px"><span style="flex:1;opacity:.75">Drag the box over the part you want to see. Pull a corner to change its size.</span><button type="button" id="vfx_whole" style="padding:7px 10px;border-radius:8px;border:0;background:#2a2d35;color:#eee;cursor:pointer;white-space:nowrap">Whole picture</button></div>
+    ${sl("bright","Brightness",20,250,"%")}${sl("contrast","Contrast",20,250,"%")}${sl("sat","Saturation",0,300,"%")}${sl("hue","Hue shift",0,360,"°")}
     <div>${ck("gray","Greyscale")}${ck("invert","Invert colors")}${ck("sepia","Sepia")}${ck("night","Night vision")}${ck("flipH","Flip sideways")}${ck("flipV","Flip upside down")}</div>
     <button type="button" id="vfx_r" style="width:100%;margin-top:10px;padding:9px;border-radius:10px;border:0;background:#2a2d35;color:#eee;cursor:pointer">Reset</button>
     <div style="font-size:12px;opacity:.6;margin-top:8px">Only changes what you see on this device.</div>`;
@@ -2566,13 +2629,45 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && un
       if (el.type === "checkbox") el.checked = !!v[k];
       else { el.value = v[k]; p.querySelector(`#vfx_${k}_v`).textContent = v[k] + el.dataset.u; }
     });
-    apply();
+    apply(); cropDraw(); cropPic();
   }
+  // the box over the picture: drag it, or pull a corner
+  const cb = p.querySelector("#vfx_crop"), cc = cb.querySelector("canvas"), cf = cb.querySelector("i"), HOLD = {};
+  function cropDraw(){
+    const s = 100 / v.zoom, x = (v.flipH ? 1000 - v.cx : v.cx) / 1000 - s / 2, y = (v.flipV ? 1000 - v.cy : v.cy) / 1000 - s / 2;
+    cf.style.cssText = `left:${x * 100}%;top:${y * 100}%;width:${s * 100}%;height:${s * 100}%`;
+  }
+  function cropPic(){
+    if (p.style.display === "none" || !IMG.naturalWidth) return;
+    cc.width = 640; cc.height = Math.round(640 * IMG.naturalHeight / IMG.naturalWidth);
+    const g = cc.getContext("2d"); g.translate(v.flipH ? cc.width : 0, v.flipV ? cc.height : 0); g.scale(v.flipH ? -1 : 1, v.flipV ? -1 : 1);
+    try { g.drawImage(IMG, 0, 0, cc.width, cc.height); } catch (e) {}
+  }
+  setInterval(cropPic, 1000);
+  cb.onpointerdown = e => {
+    const r = cb.getBoundingClientRect(), s = 100 / v.zoom, X = (e.clientX - r.left) / r.width, Y = (e.clientY - r.top) / r.height;
+    const cx = (v.flipH ? 1000 - v.cx : v.cx) / 1000, cy = (v.flipV ? 1000 - v.cy : v.cy) / 1000, near = 26 / r.width;
+    const kx = Math.abs(X - cx + s / 2) < near ? -1 : Math.abs(X - cx - s / 2) < near ? 1 : 0, ky = Math.abs(Y - cy + s / 2) < near * r.width / r.height ? -1 : Math.abs(Y - cy - s / 2) < near * r.width / r.height ? 1 : 0;
+    Object.assign(HOLD, {on: 1, X, Y, cx, cy, s, kx, ky, corner: kx && ky}); cb.setPointerCapture(e.pointerId); e.preventDefault();
+  };
+  cb.onpointermove = e => {
+    if (!HOLD.on) return;
+    const r = cb.getBoundingClientRect(), X = (e.clientX - r.left) / r.width, Y = (e.clientY - r.top) / r.height, h = HOLD; let cx, cy;
+    if (h.corner) {                                     // the opposite corner stays where it is
+      const ax = h.cx - h.kx * h.s / 2, ay = h.cy - h.ky * h.s / 2;
+      let s = Math.max((X - ax) * h.kx, (Y - ay) * h.ky);
+      s = Math.max(.25, Math.min(s, h.kx > 0 ? 1 - ax : ax, h.ky > 0 ? 1 - ay : ay));
+      v.zoom = Math.max(100, Math.min(400, 100 / s)); cx = ax + h.kx * s / 2; cy = ay + h.ky * s / 2;
+    } else { cx = h.cx + X - h.X; cy = h.cy + Y - h.Y; }
+    v.cx = (v.flipH ? 1 - cx : cx) * 1000; v.cy = (v.flipV ? 1 - cy : cy) * 1000; fit(); cropDraw();
+  };
+  cb.onpointerup = cb.onpointercancel = () => { if (HOLD.on) { HOLD.on = 0; save(); } };
+  p.querySelector("#vfx_whole").onclick = () => { v.zoom = 100; v.cx = v.cy = 500; save(); sync(); };
   p.addEventListener("input", e => {
     const el = e.target, k = el.dataset && el.dataset.k; if (!k) return;
     v[k] = el.type === "checkbox" ? el.checked : +el.value; save(); sync();
   });
-  btn.onclick = e => { e.stopPropagation(); p.style.display = p.style.display === "none" ? "block" : "none"; };
+  btn.onclick = e => { e.stopPropagation(); p.style.display = p.style.display === "none" ? "block" : "none"; cropPic(); };
   p.querySelector("#vfx_x").onclick = () => p.style.display = "none";
   p.querySelector("#vfx_r").onclick = () => { v = Object.assign({}, D); save(); sync(); };
   sync();

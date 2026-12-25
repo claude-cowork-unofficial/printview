@@ -113,7 +113,7 @@ public class MainActivity extends Activity {
             setContentView(build());
             decor.setSystemUiVisibility(0);
         }
-        if (frame != null) cam.setImageBitmap(frame);
+        if (frame != null) { cam.setImageBitmap(frame); VideoFxActivity.fit(cam); }
         if (serverLine != null) serverLine.setText(Api.modeLabel(this));
         if (status != null) render(status);
     }
@@ -308,7 +308,7 @@ public class MainActivity extends Activity {
         item(menu, "Stats", "Success rate, hours, cost", "chart", StatsActivity.class);
         item(menu, "Web link", "Freeze, codes, who's on", "shield", CommandActivity.class);
         item(menu, "Data streams", "Live printer and web traffic", "pulse", StreamActivity.class);
-        item(menu, "Video look", "Colors, flip, zoom", "eye", VideoFxActivity.class);
+        item(menu, "Video look", "Cut off edges, colors, flip", "eye", VideoFxActivity.class);
         item(menu, "Settings", "Name, quiet hours, Pi fan", "gear", SettingsActivity.class);
         root.addView(menu);
 
@@ -855,7 +855,7 @@ public class MainActivity extends Activity {
                     public void run() {
                         if (fb != null) {
                             frame = fb;
-                            if (cam != null) cam.setImageBitmap(fb);
+                            if (cam != null) { cam.setImageBitmap(fb); VideoFxActivity.fit(cam); }
                         }
                         ui.postDelayed(new Runnable() { public void run() { pollCamera(); } }, fok ? (usbCam(MainActivity.this) ? 250 : 1000) : 3000);
                     }

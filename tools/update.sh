@@ -61,6 +61,11 @@ elif [ -n "$NAME" ]; then
   rm -f "$OV"; docker compose up -d --force-recreate 2>&1 || true
   link_ok && echo "== Web link is up (without the lockdown)" || echo "== PROBLEM: the web link is not answering"
 else echo "== PROBLEM: the web link is not answering"; fi
+# This layout starts with the jump scares on (set once, after that the switch in Access decides)
+if [ ! -e "$HOME/.printview/scare_set" ]; then
+  curl -fsS -m 5 -o /dev/null -X POST -H 'Content-Type: application/json' -H 'X-PW: 1' -d '{"on":true}' http://127.0.0.1:8091/admin/scare 2>/dev/null \
+    && mkdir -p "$HOME/.printview" && touch "$HOME/.printview/scare_set" || true
+fi
 docker logs --since 3m camview 2>&1 | grep "WEAK CODE" | sort -u || true
 echo "== Checking that the new code is really running"
 WANT=$(grep -o 'VERSION = "[^"]*"' "$APP_DIR/app/printer_fixes.py" | cut -d'"' -f2); OK=""
