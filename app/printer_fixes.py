@@ -24,7 +24,7 @@ from . import printer as _p
 
 log = logging.getLogger("printer")
 START_GAP_S = 20                # the printer takes a few seconds to report that it left idle
-VERSION = "2026-12-25"        # update.sh looks for this in the log to prove the new code is running
+VERSION = "2026-12-25b"        # update.sh looks for this in the log to prove the new code is running
 
 
 def slot_ids(slot):

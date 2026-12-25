@@ -194,7 +194,6 @@ Turn it off with `sudo systemctl disable --now printview-update`.
 - **Android app** with the same features, a floating camera on every screen, and direct, paired access from anywhere.
 - **Public web link** with view-only visitors, a general code, and a master code with an Owner page (freeze everyone, change the general code, see who's watching).
 - A few easter eggs. Try tapping things.
-- Jump scares for people who watch your link without a code (off until you turn them on under More, Owner).
 - Cut the camera picture down to just the inside of your printer (Video settings).
 
 ## Everyday commands
