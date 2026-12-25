@@ -36,7 +36,7 @@ except Exception:
     _state = {}
 _state.setdefault("frozen", False)
 _state.setdefault("code", None)
-_state.setdefault("scare", False)     # jump scares for people without a code (switch in Access)
+_state.setdefault("scare", False)     # jump scares for people without a code (switch on the Owner page)
 
 
 def _save_state():

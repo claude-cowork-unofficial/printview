@@ -2526,7 +2526,7 @@ const GAME = {on: false,
 $("#offMsg").onclick = e => { if (tab === "printtab" || innerWidth >= 960) { e.stopPropagation(); GAME.start(); } };
 
 // 6. jump scare: people watching without a code get one after every minute of watching. The owner turns it on or off in
-// Access. Our own 3D render and our own scream. Not shown to anyone who asked their device for less motion.
+// the Owner page. Our own 3D render and our own scream. Not shown to anyone who asked their device for less motion.
 let scareN = 0, scareAC = null, scareBusy = false, scareOn = false;
 function scareWake() { try { scareAC = scareAC || new (window.AudioContext || window.webkitAudioContext)(); if (scareAC.state === "suspended") scareAC.resume(); } catch (e) {} }
 for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => { if (!unlocked && scareOn) scareWake(); });      // browsers allow sound only after a tap or a key
