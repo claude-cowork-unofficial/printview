@@ -247,7 +247,7 @@ details>summary:before{content:"\25B8";display:inline-block;margin-right:6px;tra
       <div class="lock card hide" id="lockCard">
         <div class="h" style="margin-bottom:6px" id="lockTitle">Controls locked</div>
         <div class="mu sm" style="margin-bottom:14px" id="lockMsg">Have the access code? Enter it to control the printer.</div>
-        <form id="loginForm"><input id="code" type="password" inputmode="numeric" autocomplete="current-password" maxlength="32" placeholder="••••••">
+        <form id="loginForm"><input id="code" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="current-password" maxlength="32" placeholder="••••••">
         <button class="btn pri" style="width:100%;margin-top:10px">Unlock</button></form>
         <div class="sm" id="loginMsg" style="color:var(--bad);margin-top:10px;min-height:1.4em"></div>
       </div>
@@ -2295,7 +2295,7 @@ VIEWS.admin = {
       <button class="btn sm bad" id="aNewLink">Make a new link</button></div>
     <div class="card"><div class="h">General access code</div>
       <div class="mu sm" style="margin-bottom:10px">Changing it logs out everyone on the old code.</div>
-      <div class="row"><input type="text" id="aCode" class="grow" maxlength="32" autocomplete="off" placeholder="New code" inputmode="numeric">
+      <div class="row"><input type="text" id="aCode" class="grow" maxlength="32" autocomplete="off" placeholder="New code" autocapitalize="off" autocorrect="off" spellcheck="false">
         <button class="btn sm pri" id="aCodeGo">Change</button></div></div>
     <div class="card"><div class="row"><div class="h grow" style="margin:0">Logged in now</div><button class="btn sm" id="aRef">Refresh</button></div>
       <div class="list" id="aList" style="margin-top:10px"><div class="mu">Loading...</div></div></div>
@@ -2565,7 +2565,9 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && un
   btn.style.cssText = "position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:5;width:38px;height:38px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:20px;cursor:pointer";
   if (getComputedStyle(BOX).position === "static") BOX.style.position = "relative";
   const row = BOX.querySelector(".cambtns");
-  if (row) { btn.style.cssText = ""; btn.className = "ib"; row.prepend(btn); } else BOX.appendChild(btn);
+  const crop = document.createElement("button"); crop.type = "button"; crop.title = "Cut off the edges of the picture"; crop.textContent = "Crop";
+  crop.className = "ib"; crop.style.cssText = "width:auto;padding:0 14px;border-radius:21px;font:600 14px system-ui,sans-serif";
+  if (row) { btn.style.cssText = ""; btn.className = "ib"; row.prepend(crop, btn); } else BOX.appendChild(btn);
   const p = document.createElement("div");
   p.style.cssText = "display:none;position:fixed;right:16px;top:70px;z-index:99;width:min(320px,calc(100vw - 32px));max-height:80vh;overflow:auto;background:var(--s2,#23272b);color:#eee;border-radius:14px;padding:14px 16px;font:14px system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.5)";
   const sl = (k,l,min,max,u) => `<label style="display:block;margin:8px 0">${l} <span id="vfx_${k}_v" style="float:right;opacity:.7"></span><input type="range" min="${min}" max="${max}" data-k="${k}" data-u="${u}" style="width:100%"></label>`;
@@ -2623,6 +2625,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && un
     const el = e.target, k = el.dataset && el.dataset.k; if (!k) return;
     v[k] = el.type === "checkbox" ? el.checked : +el.value; save(); sync();
   });
+  crop.onclick = e => { e.stopPropagation(); p.style.display = "block"; p.scrollTop = 0; cropPic(); cropDraw(); };
   btn.onclick = e => { e.stopPropagation(); p.style.display = p.style.display === "none" ? "block" : "none"; cropPic(); };
   p.querySelector("#vfx_x").onclick = () => p.style.display = "none";
   p.querySelector("#vfx_r").onclick = () => { v = Object.assign({}, D); save(); sync(); };
